@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { DEFAULT_SETTINGS, mergeSettings } from '../src/constants.js';
+import { buildExtensionPrompt, formatCurrentPlayback, formatTrackList } from '../src/prompt-builder.js';
+
+const TRACKS = [
+    { id: '1', fileName: 'tavern.mp3', relativePath: 'fantasy/tavern.mp3', displayName: 'tavern' },
+    { id: '2', fileName: 'rain.ogg', relativePath: 'ambient/rain.ogg', displayName: 'rain' },
+    { id: '3', fileName: 'boss.flac', relativePath: 'combat/boss.flac', displayName: 'boss' },
+];
+
+test('returns empty string when disabled, prompt injection off, or no tracks', () => {
+    assert.equal(buildExtensionPrompt({ settings: mergeSettings({ enabled: false }), tracks: TRACKS }), '');
+    assert.equal(buildExtensionPrompt({ settings: mergeSettings({ injectPrompt: false }), tracks: TRACKS }), '');
+    assert.equal(buildExtensionPrompt({ settings: mergeSettings(), tracks: [] }), '');
+});
+
+test('injects relative paths and current playback status by default', () => {
+    const prompt = buildExtensionPrompt({
+        settings: mergeSettings(),
+        tracks: TRACKS,
+        playbackState: {
+            isPlaying: true,
+            currentTrack: TRACKS[0],
+            queue: [TRACKS[0], TRACKS[1]],
+            currentIndex: 0,
+            loopMode: 'playlist',
+            shuffle: false,
+        },
+    });
+    assert.ok(prompt.includes('- fantasy/tavern.mp3'));
+    assert.ok(prompt.includes('- ambient/rain.ogg'));
+    assert.ok(prompt.includes('Playing "fantasy/tavern.mp3"'));
+    assert.ok(prompt.includes('(track 1/2 in playlist)'));
+    assert.ok(prompt.includes('[loop: playlist]'));
+});
+
+test('supports filename-only format and maxTracksInPrompt cap', () => {
+    const list = formatTrackList(TRACKS, { listFormat: 'filename', maxTracksInPrompt: 2 });
+    assert.equal(list.shownCount, 2);
+    assert.equal(list.totalCount, 3);
+    assert.equal(list.truncated, true);
+    assert.ok(list.text.includes('- tavern.mp3'));
+    assert.ok(list.text.includes('- rain.ogg'));
+    assert.ok(!list.text.includes('boss.flac'));
+    assert.ok(list.text.includes('1 more tracks omitted'));
+});
+
+test('appends track list if custom template omits {{tracks}}', () => {
+    const settings = mergeSettings({
+        promptTemplate: 'Pick a song from the list below using [music play="..."].',
+        includeCurrentTrack: false,
+    });
+    const prompt = buildExtensionPrompt({ settings, tracks: TRACKS });
+    assert.ok(prompt.includes('Available Music:'));
+    assert.ok(prompt.includes('- combat/boss.flac'));
+    assert.ok(!prompt.includes('Current music status'));
+});
+
+test('formatCurrentPlayback handles idle state', () => {
+    assert.equal(formatCurrentPlayback(null), 'Current music status: Nothing is currently playing.');
+    assert.equal(DEFAULT_SETTINGS.injectPrompt, true);
+});

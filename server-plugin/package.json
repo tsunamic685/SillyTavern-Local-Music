@@ -1,0 +1,7 @@
+{
+    "name": "sillytavern-local-music-plugin",
+    "version": "1.0.0",
+    "description": "SillyTavern server plugin for scanning and streaming local music folders.",
+    "type": "module",
+    "main": "index.mjs"
+}
