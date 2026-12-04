@@ -1,5 +1,4 @@
 import { LOOP_MODES, MODULE_NAME, clampNumber } from './constants.js';
-import { resolveTrack } from './parser.js';
 
 const SNAPSHOT_VERSION = 1;
 
@@ -39,7 +38,7 @@ export function createPlaybackSnapshot(playerState, originalQueue = null) {
         currentTime: Number.isFinite(playerState.currentTime) && playerState.currentTime > 0
             ? Math.round(playerState.currentTime * 10) / 10
             : 0,
-        wasPlaying: Boolean(playerState.isPlaying),
+        wasPlaying: Boolean(playerState.isPlaying || playerState.blockedByAutoplay),
         loopMode: Object.values(LOOP_MODES).includes(playerState.loopMode)
             ? playerState.loopMode
             : LOOP_MODES.TRACK,
@@ -53,7 +52,9 @@ export function createPlaybackSnapshot(playerState, originalQueue = null) {
 
 /**
  * Resolve a saved playback snapshot against the currently scanned track library.
- * Missing tracks are skipped cleanly; returns `null` if no tracks from the snapshot exist.
+ * Matches tracks by exact `relativePath` (falling back to `fileName` only for entries
+ * saved without a directory path). Missing/renamed tracks are skipped cleanly;
+ * returns `null` if no tracks from the snapshot exist.
  *
  * @param {object|null|undefined} snapshot
  * @param {Array<object>} libraryTracks
@@ -79,12 +80,27 @@ export function resolvePlaybackSnapshot(snapshot, libraryTracks) {
         return null;
     }
 
+    const byPath = new Map();
+    for (const track of libraryTracks) {
+        if (track?.relativePath && !byPath.has(track.relativePath)) {
+            byPath.set(track.relativePath, track);
+        }
+    }
+
+    const lookup = (entryPath) => {
+        if (typeof entryPath !== 'string' || !entryPath) return null;
+        const exact = byPath.get(entryPath);
+        if (exact) return exact;
+        if (entryPath.includes('/')) return null;
+        return libraryTracks.find(t => t?.fileName === entryPath) ?? null;
+    };
+
     const resolvedQueue = [];
     const seenIds = new Set();
     let missingCount = 0;
 
     for (const qPath of snapshot.queue) {
-        const match = resolveTrack(qPath, libraryTracks);
+        const match = lookup(qPath);
         if (match) {
             if (!seenIds.has(match.id)) {
                 seenIds.add(match.id);
@@ -105,7 +121,7 @@ export function resolvePlaybackSnapshot(snapshot, libraryTracks) {
         ? snapshot.originalQueue
         : snapshot.queue;
     for (const oPath of rawOrig) {
-        const match = resolveTrack(oPath, libraryTracks);
+        const match = lookup(oPath);
         if (match && !seenOrig.has(match.id)) {
             seenOrig.add(match.id);
             resolvedOriginal.push(match);
@@ -114,11 +130,16 @@ export function resolvePlaybackSnapshot(snapshot, libraryTracks) {
 
     // Prefer finding the exact saved currentTrackPath; fall back to clamped currentIndex
     let startIndex = 0;
-    if (snapshot.currentTrackPath) {
-        const currentMatch = resolveTrack(snapshot.currentTrackPath, resolvedQueue);
-        if (currentMatch) {
-            startIndex = resolvedQueue.indexOf(currentMatch);
+    let currentTrackMissing = false;
+    if (typeof snapshot.currentTrackPath === 'string' && snapshot.currentTrackPath) {
+        const currentMatch = lookup(snapshot.currentTrackPath);
+        const matchIdx = currentMatch
+            ? resolvedQueue.findIndex(t => t.relativePath === currentMatch.relativePath)
+            : -1;
+        if (matchIdx >= 0) {
+            startIndex = matchIdx;
         } else {
+            currentTrackMissing = true;
             startIndex = Math.max(0, Math.min(resolvedQueue.length - 1, Number(snapshot.currentIndex) || 0));
         }
     } else {
@@ -129,11 +150,15 @@ export function resolvePlaybackSnapshot(snapshot, libraryTracks) {
         ? snapshot.loopMode
         : (resolvedQueue.length > 1 ? LOOP_MODES.PLAYLIST : LOOP_MODES.TRACK);
 
+    const startTime = !currentTrackMissing && Number.isFinite(snapshot.currentTime) && snapshot.currentTime > 0
+        ? snapshot.currentTime
+        : 0;
+
     return {
         queue: resolvedQueue,
         originalQueue: resolvedOriginal.length > 0 ? resolvedOriginal : resolvedQueue.slice(),
         startIndex,
-        startTime: Number.isFinite(snapshot.currentTime) && snapshot.currentTime > 0 ? snapshot.currentTime : 0,
+        startTime,
         autoPlay: Boolean(snapshot.wasPlaying),
         loopMode,
         shuffle: Boolean(snapshot.shuffle),
@@ -174,5 +199,54 @@ export function writeChatPlayback(chatMetadata, snapshot) {
         return false;
     }
     chatMetadata[MODULE_NAME] = snapshot;
+    return true;
+}
+
+/**
+ * Persist (or explicitly clear) the player's current state into a chat's metadata.
+ * Leaves any existing saved snapshot untouched when the player queue is empty
+ * unless `clear` is explicitly true, or while a restore seek / initial scan is pending.
+ *
+ * @param {Object} params
+ * @param {object|null} params.player
+ * @param {object} params.settings
+ * @param {object|null} params.ctx
+ * @param {string|null} params.currentChatId
+ * @param {string|null} params.activeChatId
+ * @param {boolean} [params.suppressed=false]
+ * @param {boolean} [params.pendingRestore=false]
+ * @param {boolean} [params.immediate=false]
+ * @param {boolean} [params.clear=false]
+ * @returns {boolean} True when metadata was written or cleared and a save was triggered
+ */
+export function persistChatPlaybackState({
+    player,
+    settings,
+    ctx,
+    currentChatId,
+    activeChatId,
+    suppressed = false,
+    pendingRestore = false,
+    immediate = false,
+    clear = false,
+}) {
+    if (suppressed || !player) return false;
+    if (!clear && (!settings?.enabled || !settings?.rememberChatPlayback)) return false;
+    if (!clear && (player.hasPendingSeek || pendingRestore)) return false;
+
+    if (!currentChatId || !ctx?.chatMetadata || typeof ctx.chatMetadata !== 'object') return false;
+    if (activeChatId && currentChatId !== activeChatId) return false;
+
+    const snapshot = clear ? null : createPlaybackSnapshot(player.getState(), player.originalQueue);
+    if (!clear && !snapshot) return false;
+
+    const changed = writeChatPlayback(ctx.chatMetadata, snapshot);
+    if (!changed && !snapshot) return false;
+
+    if (immediate && typeof ctx.saveMetadata === 'function') {
+        Promise.resolve(ctx.saveMetadata()).catch(err => console.warn('[Local Music] Failed to save chat metadata:', err));
+    } else if (typeof ctx.saveMetadataDebounced === 'function') {
+        ctx.saveMetadataDebounced();
+    }
     return true;
 }

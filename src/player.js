@@ -36,11 +36,11 @@ function shuffleArray(items) {
 
 export class LocalMusicPlayer extends EventTarget {
     /**
-     * @param {{ volume?: number, muted?: boolean, fadeMs?: number }} [options]
+     * @param {{ volume?: number, muted?: boolean, fadeMs?: number, audio?: HTMLAudioElement }} [options]
      */
     constructor(options = {}) {
         super();
-        this.audio = new Audio();
+        this.audio = options.audio || new Audio();
         this.audio.preload = 'metadata';
 
         this.originalQueue = [];
@@ -58,10 +58,16 @@ export class LocalMusicPlayer extends EventTarget {
         this.blockedByAutoplay = false;
         this.lastError = null;
         this._fadeRaf = null;
-        this._pendingSeekCleanup = null;
+        this._fadeResolve = null;
+        this._pendingSeekSeconds = null;
+        this._playbackSeq = 0;
 
         this._applyAudioVolume();
         this._bindAudioEvents();
+    }
+
+    get hasPendingSeek() {
+        return this._pendingSeekSeconds !== null;
     }
 
     _bindAudioEvents() {
@@ -77,7 +83,16 @@ export class LocalMusicPlayer extends EventTarget {
             this._handleTrackEnded();
         });
         this.audio.addEventListener('loadedmetadata', () => {
+            let sought = false;
+            if (this._pendingSeekSeconds !== null) {
+                const target = this._pendingSeekSeconds;
+                this._pendingSeekSeconds = null;
+                sought = this._applySeekTarget(target);
+            }
             this._emit('timeupdate');
+            if (sought) {
+                this._emit('seek');
+            }
             this._emit('statechange');
         });
         this.audio.addEventListener('timeupdate', () => {
@@ -105,13 +120,30 @@ export class LocalMusicPlayer extends EventTarget {
             cancelAnimationFrame(this._fadeRaf);
             this._fadeRaf = null;
         }
+        if (typeof this._fadeResolve === 'function') {
+            const resolve = this._fadeResolve;
+            this._fadeResolve = null;
+            resolve(false);
+        }
     }
 
     _clearPendingSeek() {
-        if (typeof this._pendingSeekCleanup === 'function') {
-            this._pendingSeekCleanup();
-            this._pendingSeekCleanup = null;
+        this._pendingSeekSeconds = null;
+    }
+
+    /**
+     * Apply a seek position clamped safely within the audio duration.
+     * @param {number} seconds
+     * @returns {boolean}
+     */
+    _applySeekTarget(seconds) {
+        const dur = this.audio.duration;
+        if (Number.isFinite(dur) && dur > 0) {
+            const safeTarget = Math.min(seconds, Math.max(0, dur - 0.25));
+            this.audio.currentTime = safeTarget;
+            return true;
         }
+        return false;
     }
 
     /**
@@ -122,28 +154,15 @@ export class LocalMusicPlayer extends EventTarget {
         this._clearPendingSeek();
         if (!Number.isFinite(seconds) || seconds <= 0) return;
 
-        const applySeek = () => {
-            const dur = this.audio.duration;
-            if (Number.isFinite(dur) && dur > 0) {
-                const safeTarget = Math.min(seconds, Math.max(0, dur - 0.25));
-                this.audio.currentTime = safeTarget;
-                this._emit('timeupdate');
-            }
-        };
-
         if (this.audio.readyState >= 1 && Number.isFinite(this.audio.duration) && this.audio.duration > 0) {
-            applySeek();
+            if (this._applySeekTarget(seconds)) {
+                this._emit('timeupdate');
+                this._emit('seek');
+            }
             return;
         }
 
-        const onLoaded = () => {
-            this._clearPendingSeek();
-            applySeek();
-        };
-        this.audio.addEventListener('loadedmetadata', onLoaded, { once: true });
-        this._pendingSeekCleanup = () => {
-            this.audio.removeEventListener('loadedmetadata', onLoaded);
-        };
+        this._pendingSeekSeconds = seconds;
     }
 
     _applyAudioVolume() {
@@ -154,22 +173,29 @@ export class LocalMusicPlayer extends EventTarget {
 
     /**
      * Smoothly ramp audio volume from `from` to `to` over `durationMs`.
+     * Resolves with `true` on natural completion, or `false` if cancelled early.
      * @param {number} from
      * @param {number} to
      * @param {number} durationMs
-     * @returns {Promise<void>}
+     * @returns {Promise<boolean>}
      */
     _fadeVolume(from, to, durationMs) {
         this._cancelFade();
-        if (!durationMs || durationMs <= 0 || typeof requestAnimationFrame !== 'function') {
+        if (
+            !durationMs
+            || durationMs <= 0
+            || typeof requestAnimationFrame !== 'function'
+            || (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+        ) {
             this.audio.volume = clampNumber(to, 0, 1, 0);
-            return Promise.resolve();
+            return Promise.resolve(true);
         }
 
         const start = performance.now();
         this.audio.volume = clampNumber(from, 0, 1, 0);
 
         return new Promise((resolve) => {
+            this._fadeResolve = resolve;
             const step = (now) => {
                 const elapsed = now - start;
                 const ratio = Math.min(1, elapsed / durationMs);
@@ -178,7 +204,8 @@ export class LocalMusicPlayer extends EventTarget {
                     this._fadeRaf = requestAnimationFrame(step);
                 } else {
                     this._fadeRaf = null;
-                    resolve();
+                    this._fadeResolve = null;
+                    resolve(true);
                 }
             };
             this._fadeRaf = requestAnimationFrame(step);
@@ -309,6 +336,7 @@ export class LocalMusicPlayer extends EventTarget {
      */
     async playIndex(index, options = {}) {
         if (index < 0 || index >= this.queue.length) return;
+        const seq = ++this._playbackSeq;
         const track = this.queue[index];
         this.currentIndex = index;
         this.lastError = null;
@@ -345,10 +373,12 @@ export class LocalMusicPlayer extends EventTarget {
 
         try {
             await this.audio.play();
+            if (this._playbackSeq !== seq) return;
             if (options.fadeIn && this.fadeMs > 0 && targetVol > 0) {
                 this._fadeVolume(0, targetVol, this.fadeMs);
             }
         } catch (err) {
+            if (this._playbackSeq !== seq) return;
             if (err?.name === 'NotAllowedError') {
                 this.blockedByAutoplay = true;
                 this.lastError = 'Browser blocked autoplay — click Play to start audio.';
@@ -361,12 +391,15 @@ export class LocalMusicPlayer extends EventTarget {
 
     async resume() {
         if (this.currentIndex < 0 || this.queue.length === 0) return;
+        const seq = ++this._playbackSeq;
         this.lastError = null;
         this.blockedByAutoplay = false;
         this._applyAudioVolume();
         try {
             await this.audio.play();
+            if (this._playbackSeq !== seq) return;
         } catch (err) {
+            if (this._playbackSeq !== seq) return;
             if (err?.name === 'NotAllowedError') {
                 this.blockedByAutoplay = true;
                 this.lastError = 'Browser blocked autoplay — click Play to start audio.';
@@ -378,7 +411,9 @@ export class LocalMusicPlayer extends EventTarget {
     }
 
     pause() {
+        this._playbackSeq++;
         this._cancelFade();
+        this.blockedByAutoplay = false;
         this.audio.pause();
         this._emit('statechange');
     }
@@ -395,10 +430,13 @@ export class LocalMusicPlayer extends EventTarget {
     /**
      * Stop playback and rewind the current track to 0:00 while keeping the queue loaded.
      * @param {{ fade?: boolean }} [options]
+     * @returns {Promise<boolean>} True if stop completed without being superseded
      */
     async stop({ fade = false } = {}) {
+        const seq = ++this._playbackSeq;
         if (fade && !this.audio.paused && this.fadeMs > 0 && this.audio.volume > 0) {
             await this._fadeVolume(this.audio.volume, 0, Math.min(this.fadeMs, 400));
+            if (this._playbackSeq !== seq) return false;
         } else {
             this._cancelFade();
         }
@@ -412,15 +450,19 @@ export class LocalMusicPlayer extends EventTarget {
         this._applyAudioVolume();
         this._emit('timeupdate');
         this._emit('statechange');
+        return true;
     }
 
     /**
      * Stop audio, unload source, and completely clear the playlist queue and playback state.
      * @param {{ fade?: boolean }} [options]
+     * @returns {Promise<boolean>} True if clear completed without being superseded
      */
     async clear({ fade = false } = {}) {
+        const seq = ++this._playbackSeq;
         if (fade && !this.audio.paused && this.fadeMs > 0 && this.audio.volume > 0) {
             await this._fadeVolume(this.audio.volume, 0, Math.min(this.fadeMs, 400));
+            if (this._playbackSeq !== seq) return false;
         } else {
             this._cancelFade();
         }
@@ -440,6 +482,7 @@ export class LocalMusicPlayer extends EventTarget {
         this._applyAudioVolume();
         this._emit('timeupdate');
         this._emit('statechange');
+        return true;
     }
 
     async next() {
@@ -455,8 +498,10 @@ export class LocalMusicPlayer extends EventTarget {
         if (this.queue.length === 0) return;
         // If more than 3 seconds into the track, restart current track first
         if (this.audio.currentTime > 3) {
+            this._clearPendingSeek();
             this.audio.currentTime = 0;
             this._emit('timeupdate');
+            this._emit('seek');
             return;
         }
         if (this.currentIndex > 0) {
@@ -464,8 +509,10 @@ export class LocalMusicPlayer extends EventTarget {
         } else if (this.loopMode === LOOP_MODES.PLAYLIST) {
             await this.playIndex(this.queue.length - 1, { fadeIn: false });
         } else {
+            this._clearPendingSeek();
             this.audio.currentTime = 0;
             this._emit('timeupdate');
+            this._emit('seek');
         }
     }
 
