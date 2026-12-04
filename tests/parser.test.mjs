@@ -9,6 +9,7 @@ import {
     resolveTrack,
     resolveTrackOrFolder,
     stripMusicTags,
+    stripTagsFromChatMessages,
 } from '../src/parser.js';
 import { LOOP_MODES } from '../src/constants.js';
 
@@ -77,6 +78,35 @@ test('stripMusicTags removes tags cleanly while keeping prose and code blocks in
     assert.ok(stripped.includes('She opens the tavern door.'));
     assert.ok(stripped.includes('Warm firelight spills out.'));
     assert.ok(stripped.includes('[music stop]'));
+});
+
+test('stripTagsFromChatMessages strips tags from outgoing chat history while respecting system/user flags', () => {
+    const messages = [
+        { is_system: true, is_user: false, mes: 'System note [music stop]' },
+        { is_system: false, is_user: true, mes: 'Play tavern music [music play="tavern.mp3"]' },
+        { is_system: false, is_user: false, mes: 'The bard strums a chord.\n[music folder="fantasy" loop="playlist"]' },
+        { is_system: false, is_user: false, mes: 'No music tag here.' },
+    ];
+    const modified = stripTagsFromChatMessages(messages, { includeUser: false });
+    assert.equal(modified, 1);
+    assert.ok(messages[0].mes.includes('[music stop]'));
+    assert.ok(messages[1].mes.includes('[music play="tavern.mp3"]'));
+    assert.equal(messages[2].mes, 'The bard strums a chord.');
+    assert.equal(messages[3].mes, 'No music tag here.');
+
+    const modifiedWithUser = stripTagsFromChatMessages(messages, { includeUser: true });
+    assert.equal(modifiedWithUser, 1);
+    assert.equal(messages[1].mes, 'Play tavern music');
+
+    // skipLast preserves the trailing message being continued
+    const continueMessages = [
+        { is_system: false, is_user: false, mes: 'Earlier scene.\n[music play="old.mp3"]' },
+        { is_system: false, is_user: false, mes: 'Current scene.\n[music folder="tavern"]' },
+    ];
+    const continueModified = stripTagsFromChatMessages(continueMessages, { includeUser: true, skipLast: true });
+    assert.equal(continueModified, 1);
+    assert.equal(continueMessages[0].mes, 'Earlier scene.');
+    assert.ok(continueMessages[1].mes.includes('[music folder="tavern"]'));
 });
 
 test('resolveTrack handles exact, case-insensitive, extensionless, and normalized matches', () => {

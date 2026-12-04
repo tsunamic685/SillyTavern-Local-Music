@@ -86,7 +86,7 @@ test('per-mode prompt builders match inline, tool_call, and separate_response be
     const toolSettings = mergeSettings({ triggerMode: TRIGGER_MODES.TOOL_CALL });
     const toolPrompt = buildExtensionPrompt({ settings: toolSettings, tracks: TRACKS });
     assert.ok(toolPrompt.includes('LocalMusicControl'));
-    assert.ok(toolPrompt.includes('- ambient/ (2 tracks)'));
+    assert.ok(toolPrompt.includes('[ambient] (2 tracks):'));
 
     const sepSettings = mergeSettings({ triggerMode: TRIGGER_MODES.SEPARATE, separateContextMessages: 2 });
     // Separate mode keeps main chat prompt completely clean

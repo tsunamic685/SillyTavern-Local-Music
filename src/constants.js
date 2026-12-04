@@ -105,6 +105,7 @@ export const DEFAULT_SETTINGS = {
     autoPlay: true,
     autoPlayOnSwipe: true,
     hideRawTags: true,
+    stripTagsFromPrompt: true,
     playerPlacement: PLAYER_PLACEMENTS.RIGHT,
     widgetCollapsed: false,
     widgetPosition: null, // { x: number, y: number } when manually dragged
@@ -122,7 +123,7 @@ export const DEFAULT_SETTINGS = {
     promptPosition: PROMPT_POSITIONS.IN_CHAT,
     promptDepth: 1,
     promptRole: PROMPT_ROLES.SYSTEM,
-    listFormat: 'relative', // 'relative' | 'filename' | 'folders'
+    listFormat: 'grouped', // 'grouped' | 'relative' | 'filename' | 'folders'
     includeCurrentTrack: true,
     maxTracksInPrompt: 200,
     promptTemplate: DEFAULT_PROMPT_TEMPLATE,

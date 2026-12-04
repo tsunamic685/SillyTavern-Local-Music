@@ -51,13 +51,22 @@ export function formatFolderList(tracks, maxFolders = 0) {
 /**
  * Format the track list for injection into the AI prompt.
  *
+ * Modes:
+ *  - `grouped`: mentions each folder/album name ONCE as a header with track count,
+ *    followed by bare filenames underneath (best balance of album context & low tokens).
+ *  - `relative`: full relative path per track.
+ *  - `filename`: bare filename per track.
+ *  - `folders`: folder names and counts only.
+ *
  * @param {Array<{ fileName: string, relativePath: string, folderName?: string }>} tracks
- * @param {{ listFormat?: 'relative'|'filename'|'folders', maxTracksInPrompt?: number }} [options]
+ * @param {{ listFormat?: 'grouped'|'relative'|'filename'|'folders', maxTracksInPrompt?: number }} [options]
  * @returns {{ text: string, shownCount: number, totalCount: number, truncated: boolean }}
  */
 export function formatTrackList(tracks, options = {}) {
     const list = Array.isArray(tracks) ? tracks : [];
-    const format = ['filename', 'folders'].includes(options.listFormat) ? options.listFormat : 'relative';
+    const format = ['grouped', 'filename', 'folders', 'relative'].includes(options.listFormat)
+        ? options.listFormat
+        : 'grouped';
     const maxTracks = Number(options.maxTracksInPrompt) || 0;
 
     if (list.length === 0) {
@@ -87,6 +96,44 @@ export function formatTrackList(tracks, options = {}) {
 
     const slice = maxTracks > 0 && list.length > maxTracks ? list.slice(0, maxTracks) : list;
     const truncated = slice.length < list.length;
+
+    if (format === 'grouped') {
+        const nameCounts = new Map();
+        for (const t of list) {
+            const key = String(t.fileName || '').toLowerCase();
+            nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+        }
+
+        const groups = new Map();
+        for (const track of slice) {
+            const rel = String(track.relativePath || '').replace(/\\/g, '/');
+            const slashIdx = rel.lastIndexOf('/');
+            const folderLabel = slashIdx >= 0
+                ? rel.slice(0, slashIdx)
+                : (track.folderName || 'Music');
+            if (!groups.has(folderLabel)) {
+                groups.set(folderLabel, []);
+            }
+            const ambiguous = (nameCounts.get(String(track.fileName || '').toLowerCase()) || 0) > 1;
+            groups.get(folderLabel).push(ambiguous && rel ? rel : track.fileName);
+        }
+
+        const blocks = [];
+        for (const [folderLabel, files] of groups.entries()) {
+            const header = `[${folderLabel}] (${files.length} track${files.length === 1 ? '' : 's'}):`;
+            const items = files.map(f => `- ${f}`);
+            blocks.push(`${header}\n${items.join('\n')}`);
+        }
+        if (truncated) {
+            blocks.push(`... (${list.length - slice.length} more tracks omitted)`);
+        }
+        return {
+            text: blocks.join('\n\n'),
+            shownCount: slice.length,
+            totalCount: list.length,
+            truncated,
+        };
+    }
 
     const lines = slice.map(track => {
         const label = format === 'filename' ? track.fileName : track.relativePath;
@@ -154,8 +201,8 @@ function renderTemplate({ template, settings, tracks, playbackState = null }) {
         maxTracksInPrompt: settings.maxTracksInPrompt,
     });
 
-    // Avoid repeating the folder list twice when listFormat is already "folders"
-    const folderSection = settings.listFormat === 'folders'
+    // Avoid repeating the folder list twice when folders are already headers (`grouped`) or the whole list (`folders`)
+    const folderSection = (settings.listFormat === 'folders' || settings.listFormat === 'grouped')
         ? ''
         : formatFolderList(tracks, Number(settings.maxTracksInPrompt) || 0);
 
