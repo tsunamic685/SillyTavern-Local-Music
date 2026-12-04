@@ -9,8 +9,7 @@ import {
 import {
     parseMusicCommands,
     resolveCommandTracks,
-    resolveFolderTracks,
-    resolveTrack,
+    resolveTrackOrFolder,
     stripMusicTags,
 } from './src/parser.js';
 import { buildExtensionPrompt, buildPromptPreview } from './src/prompt-builder.js';
@@ -339,9 +338,7 @@ function registerSlashCommands() {
                 const resolved = [];
                 const seen = new Set();
                 for (const q of queries) {
-                    const track = resolveTrack(q, libraryState.tracks);
-                    const matches = track ? [track] : resolveFolderTracks(q, libraryState.tracks);
-                    for (const t of matches) {
+                    for (const t of resolveTrackOrFolder(q, libraryState.tracks)) {
                         if (!seen.has(t.id)) {
                             seen.add(t.id);
                             resolved.push(t);

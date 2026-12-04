@@ -103,7 +103,7 @@ export function mountSettingsUI(controller) {
                     <div class="local-music-section-title">Music Folders</div>
                     <div class="local-music-folder-add">
                         <input type="text" class="text_pole" id="lm_folder_input" placeholder="/path/to/music or ~/Music" />
-                        <button type="button" class="menu_button local-music-small-btn" id="lm_browse_btn" title="Browse local folders">
+                        <button type="button" class="menu_button local-music-small-btn" id="lm_browse_btn" title="Browse local folders (Shift+click for inline browser)">
                             <i class="fa-solid fa-folder-open"></i>
                         </button>
                         <button type="button" class="menu_button local-music-small-btn" id="lm_add_folder_btn" title="Add folder">
@@ -289,7 +289,7 @@ export function mountSettingsUI(controller) {
     mountTarget.appendChild(root);
 
     const $ = (id) => root.querySelector(`#${id}`);
-    const drawerEl = root.querySelector('.inline-drawer');
+    const drawerToggleEl = root.querySelector('.inline-drawer-toggle');
     const drawerContentEl = root.querySelector('.inline-drawer-content');
     let drawerClearTimer = null;
 
@@ -306,8 +306,8 @@ export function mountSettingsUI(controller) {
         }
     }
 
-    if (drawerEl) {
-        drawerEl.addEventListener('inline-drawer-toggle', () => {
+    if (drawerToggleEl) {
+        drawerToggleEl.addEventListener('click', () => {
             if (drawerClearTimer) clearTimeout(drawerClearTimer);
             drawerClearTimer = setTimeout(() => {
                 drawerClearTimer = null;
@@ -412,23 +412,35 @@ export function mountSettingsUI(controller) {
             addFolder($('lm_folder_input').value);
         }
     });
-    $('lm_browse_btn').addEventListener('click', async () => {
+    $('lm_browse_btn').addEventListener('click', async (e) => {
         const btn = $('lm_browse_btn');
         if (btn.disabled) return;
         const currentInput = $('lm_folder_input').value.trim();
+        const startPath = currentInput || browserCurrentPath || undefined;
+
+        // Shift+click always opens the inline browser directly (handy over reverse proxies)
+        if (e.shiftKey) {
+            await openBrowser(startPath);
+            return;
+        }
 
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
         try {
-            const res = await pickServerFolder(currentInput || browserCurrentPath || undefined);
+            const res = await pickServerFolder(startPath);
             if (res.ok) {
                 if (!res.cancelled && res.path) {
                     $('lm_browser').hidden = true;
                     await addFolder(res.path);
                 }
             } else if (res.unsupported) {
-                // Fallback to inline directory browser when running headless/remotely
-                await openBrowser(currentInput || browserCurrentPath || undefined);
+                // Fallback to inline directory browser when running remotely or headless
+                await openBrowser(startPath);
+            } else {
+                globalThis.toastr?.warning(
+                    res.busy ? 'A folder picker dialog is already open on the host.' : (res.error || 'Could not open folder picker'),
+                    'Local Music',
+                );
             }
         } finally {
             btn.disabled = false;

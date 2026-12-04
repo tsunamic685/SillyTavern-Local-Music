@@ -76,4 +76,11 @@ test('includes Available Folders in default prompt and supports folders-only mod
     assert.ok(foldersOnlyPrompt.includes('- fantasy/ (1 track)'));
     assert.ok(!foldersOnlyPrompt.includes('tavern.mp3'));
     assert.ok(!foldersOnlyPrompt.includes('Available Folders'));
+
+    // Folder section respects maxTracksInPrompt cap in relative/filename modes
+    const cappedPrompt = buildExtensionPrompt({
+        settings: mergeSettings({ listFormat: 'relative', maxTracksInPrompt: 2 }),
+        tracks: TRACKS,
+    });
+    assert.ok(cappedPrompt.includes('1 more folders omitted'));
 });

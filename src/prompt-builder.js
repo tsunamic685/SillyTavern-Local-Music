@@ -32,13 +32,19 @@ export function getDefaultTemplateForMode(triggerMode) {
  * Format available folders for prompt injection so the AI can play whole folders in one tag.
  *
  * @param {Array<{ relativePath: string, folderName?: string }>} tracks
+ * @param {number} [maxFolders=0]
  * @returns {string}
  */
-export function formatFolderList(tracks) {
+export function formatFolderList(tracks, maxFolders = 0) {
     const folders = listLibraryFolders(tracks);
     if (folders.length === 0) return '';
 
-    const lines = folders.map(f => `- ${f.path}/ (${f.trackCount} track${f.trackCount === 1 ? '' : 's'})`);
+    const cap = Number(maxFolders) || 0;
+    const slice = cap > 0 && folders.length > cap ? folders.slice(0, cap) : folders;
+    const lines = slice.map(f => `- ${f.path}/ (${f.trackCount} track${f.trackCount === 1 ? '' : 's'})`);
+    if (slice.length < folders.length) {
+        lines.push(`... (${folders.length - slice.length} more folders omitted)`);
+    }
     return `Available Folders (use with [music folder="..."] to play all tracks in a folder):\n${lines.join('\n')}`;
 }
 
@@ -149,7 +155,9 @@ function renderTemplate({ template, settings, tracks, playbackState = null }) {
     });
 
     // Avoid repeating the folder list twice when listFormat is already "folders"
-    const folderSection = settings.listFormat === 'folders' ? '' : formatFolderList(tracks);
+    const folderSection = settings.listFormat === 'folders'
+        ? ''
+        : formatFolderList(tracks, Number(settings.maxTracksInPrompt) || 0);
 
     const currentLine = settings.includeCurrentTrack
         ? formatCurrentPlayback(playbackState, { listFormat: settings.listFormat })

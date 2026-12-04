@@ -134,26 +134,34 @@ export async function pickLocalFolder(initialPath) {
     if (platform === 'win32') {
         const escapedDir = startDir.replace(/'/g, "''");
         const psScript = [
+            'try {',
             'Add-Type -AssemblyName System.Windows.Forms;',
             '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog;',
             `$dlg.Description = '${DIALOG_TITLE}';`,
-            '$dlg.UseDescriptionForTitle = $true;',
+            "if ($dlg.PSObject.Properties['UseDescriptionForTitle']) { $dlg.UseDescriptionForTitle = $true };",
             `$dlg.SelectedPath = '${escapedDir}';`,
             '$owner = New-Object System.Windows.Forms.Form;',
             '$owner.TopMost = $true;',
-            'if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath; exit 0 } else { exit 1 }',
+            'if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {',
+            '  [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($dlg.SelectedPath))); exit 0',
+            '} else { exit 1 }',
+            '} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }',
         ].join(' ');
         const res = await runCommand('powershell', ['-NoProfile', '-Sta', '-Command', psScript]);
         if (res.error?.code === 'ENOENT') {
             return { ok: false, unsupported: true, error: 'PowerShell is not available' };
         }
         if (res.code === 0) {
-            const chosen = res.stdout.trim();
+            const rawB64 = res.stdout.trim();
+            const chosen = rawB64 ? Buffer.from(rawB64, 'base64').toString('utf8') : '';
             return chosen
                 ? { ok: true, cancelled: false, path: chosen }
                 : { ok: true, cancelled: true, path: null };
         }
-        return { ok: true, cancelled: true, path: null };
+        if (res.code === 1 && !res.stderr.trim()) {
+            return { ok: true, cancelled: true, path: null };
+        }
+        return { ok: false, unsupported: true, error: res.stderr.trim() || 'Could not open Windows folder dialog' };
     }
 
     // Linux / BSD

@@ -84,9 +84,19 @@ export async function init(router) {
         }
     });
 
+    const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
     let pickerInFlight = false;
 
     router.post('/pick-folder', async (req, res) => {
+        const remote = req.socket?.remoteAddress || '';
+        if (!LOOPBACK_ADDRESSES.has(remote)) {
+            res.status(501).json({
+                ok: false,
+                unsupported: true,
+                error: 'Native folder picker is only available when browsing from the host machine',
+            });
+            return;
+        }
         if (pickerInFlight) {
             res.status(409).json({
                 ok: false,

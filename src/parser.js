@@ -187,6 +187,8 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
             tracks,
             folders: [],
             loop: parseLoopMode(undefined, isPlaylist, defaults),
+            rawLoop: undefined,
+            loopDefaults: defaults,
             shuffle: false,
             volume: null,
         };
@@ -219,6 +221,8 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
             tracks: [],
             folders: [],
             loop: LOOP_MODES.NONE,
+            rawLoop: undefined,
+            loopDefaults: defaults,
             shuffle: false,
             volume: parseVolume(attrs.volume),
         };
@@ -247,6 +251,8 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
         tracks: trackQueries,
         folders: folderQueries,
         loop: parseLoopMode(loopAttr, isPlaylist, defaults),
+        rawLoop: loopAttr,
+        loopDefaults: defaults,
         shuffle: parseBool(shuffleAttr, false),
         volume: parseVolume(attrs.volume),
     };
@@ -457,28 +463,73 @@ function normalizeFolderKey(name) {
 }
 
 /**
- * List distinct folder paths present in the track library along with track counts.
- * Includes subdirectories (and root configured folder names when tracks live at root).
+ * List distinct folder paths present in the track library along with the
+ * effective track counts that resolving each folder would queue (including subfolders).
  *
  * @param {Array<{ relativePath: string, folderName?: string }>} tracks
  * @returns {Array<{ path: string, trackCount: number }>}
  */
 export function listLibraryFolders(tracks) {
     if (!Array.isArray(tracks) || tracks.length === 0) return [];
-    const counts = new Map();
+    const keys = new Set();
 
     for (const track of tracks) {
         const dir = getTrackDir(track);
         if (dir) {
-            counts.set(dir, (counts.get(dir) || 0) + 1);
+            keys.add(dir);
         } else if (track.folderName) {
-            counts.set(track.folderName, (counts.get(track.folderName) || 0) + 1);
+            keys.add(track.folderName);
         }
     }
 
-    return Array.from(counts.entries())
-        .map(([dirPath, trackCount]) => ({ path: dirPath, trackCount }))
+    return Array.from(keys)
+        .map((dirPath) => {
+            const lower = dirPath.toLowerCase();
+            const trackCount = tracks.filter((t) => {
+                const d = getTrackDir(t).toLowerCase();
+                return d === lower
+                    || d.startsWith(`${lower}/`)
+                    || String(t.folderName || '').toLowerCase() === lower;
+            }).length;
+            return { path: dirPath, trackCount };
+        })
         .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+function normalizeFolderQuery(query) {
+    return String(query || '')
+        .trim()
+        .replace(/^["']|["']$/g, '')
+        .replace(/\\/g, '/')
+        .replace(/^\.\//, '')
+        .replace(/^\/+|\/+\*?$/g, '')
+        .toLowerCase();
+}
+
+function isLibraryFolderName(query, tracks) {
+    const key = normalizeFolderQuery(query);
+    if (!key) return false;
+    return listLibraryFolders(tracks).some((f) => {
+        const p = f.path.toLowerCase();
+        return p === key || p.endsWith(`/${key}`);
+    });
+}
+
+/**
+ * Resolve a play/playlist query to tracks: an explicit or exact library folder name first,
+ * then a single track match, then a fuzzy folder match.
+ *
+ * @param {string} query
+ * @param {Array<object>} tracks
+ * @returns {Array<object>}
+ */
+export function resolveTrackOrFolder(query, tracks) {
+    const explicitFolder = /\/\*?$/.test(String(query || '').trim());
+    if (explicitFolder || isLibraryFolderName(query, tracks)) {
+        return resolveFolderTracks(query, tracks);
+    }
+    const track = resolveTrack(query, tracks);
+    return track ? [track] : resolveFolderTracks(query, tracks);
 }
 
 /**
@@ -588,34 +639,29 @@ export function resolveCommandTracks(command, libraryTracks) {
         }
     }
 
-    // Track (or folder fallback) queries from play="..." / playlist="..."
+    // Track (or folder) queries from play="..." / playlist="..."
     for (const query of command.tracks || []) {
-        const explicitFolder = /\/\*?$/.test(String(query || '').trim());
-        if (explicitFolder) {
-            const folderMatches = resolveFolderTracks(query, libraryTracks);
-            if (folderMatches.length > 0) {
-                addTracks(folderMatches);
-            } else {
-                unresolved.push(query);
-            }
-            continue;
-        }
-
-        const trackMatch = resolveTrack(query, libraryTracks);
-        if (trackMatch) {
-            addTracks([trackMatch]);
-            continue;
-        }
-
-        const folderMatches = resolveFolderTracks(query, libraryTracks);
-        if (folderMatches.length > 0) {
-            addTracks(folderMatches);
+        const matches = resolveTrackOrFolder(query, libraryTracks);
+        if (matches.length > 0) {
+            addTracks(matches);
         } else {
             unresolved.push(query);
         }
     }
 
-    return { command, resolved, unresolved };
+    // If a bare folder name in play=/shorthand resolved to multiple tracks,
+    // upgrade implicit or boolean loop="true" from track-loop to playlist-loop.
+    const TRACK_LOOP_WORDS = ['track', 'one', 'single', 'song'];
+    const explicitTrackLoop = TRACK_LOOP_WORDS.includes(String(command.rawLoop ?? '').trim().toLowerCase());
+    let finalCommand = command;
+    if (resolved.length > 1 && command.loop === LOOP_MODES.TRACK && !explicitTrackLoop) {
+        finalCommand = {
+            ...command,
+            loop: parseLoopMode(command.rawLoop, true, command.loopDefaults || {}),
+        };
+    }
+
+    return { command: finalCommand, resolved, unresolved };
 }
 
 /**
@@ -689,6 +735,8 @@ export function buildCommandFromToolArgs(rawArgs, defaults = {}) {
         tracks,
         folders,
         loop: parseLoopMode(rawArgs.loop, isPlaylist, defaults),
+        rawLoop: rawArgs.loop,
+        loopDefaults: defaults,
         shuffle: typeof rawArgs.shuffle === 'boolean' ? rawArgs.shuffle : parseBool(rawArgs.shuffle, false),
         volume: parseVolume(rawArgs.volume),
     };
