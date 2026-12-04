@@ -201,7 +201,8 @@
 
 .local-music-seek {
     flex: 1;
-    min-width: 60px;
+    min-width: 60px !important;
+    width: auto !important;
     height: 4px;
 }
 
@@ -212,7 +213,8 @@
 }
 
 .local-music-vol {
-    width: 58px;
+    width: 68px !important;
+    min-width: 0 !important;
     height: 4px;
 }
 
@@ -315,10 +317,11 @@
    Local Music — Extensions Settings Panel
    ========================================================================== */
 
-.local-music-settings .inline-drawer-content {
+.local-music-drawer-inner {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    padding-top: 6px;
 }
 
 .local-music-status-bar {
@@ -507,6 +510,11 @@
 
 .local-music-icon-muted {
     opacity: 0.6;
+}
+
+.local-music-notice[hidden],
+.local-music-browser[hidden] {
+    display: none !important;
 }
 
 .local-music-browser {
