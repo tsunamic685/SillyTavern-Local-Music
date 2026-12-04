@@ -98,6 +98,12 @@ export function formatTrackList(tracks, options = {}) {
     const truncated = slice.length < list.length;
 
     if (format === 'grouped') {
+        const nameCounts = new Map();
+        for (const t of list) {
+            const key = String(t.fileName || '').toLowerCase();
+            nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+        }
+
         const groups = new Map();
         for (const track of slice) {
             const rel = String(track.relativePath || '').replace(/\\/g, '/');
@@ -108,7 +114,8 @@ export function formatTrackList(tracks, options = {}) {
             if (!groups.has(folderLabel)) {
                 groups.set(folderLabel, []);
             }
-            groups.get(folderLabel).push(track.fileName);
+            const ambiguous = (nameCounts.get(String(track.fileName || '').toLowerCase()) || 0) > 1;
+            groups.get(folderLabel).push(ambiguous && rel ? rel : track.fileName);
         }
 
         const blocks = [];

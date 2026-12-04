@@ -47,6 +47,24 @@ test('uses grouped-by-folder format by default and injects current playback stat
     assert.ok(prompt.includes('[loop: playlist]'));
 });
 
+test('grouped format qualifies duplicate filenames across folders while keeping unique names short', () => {
+    const dupTracks = [
+        { id: '1', fileName: 'intro.mp3', relativePath: 'album_a/intro.mp3', displayName: 'intro' },
+        { id: '2', fileName: 'tavern.mp3', relativePath: 'album_a/tavern.mp3', displayName: 'tavern' },
+        { id: '3', fileName: 'Intro.mp3', relativePath: 'album_b/Intro.mp3', displayName: 'Intro' },
+        { id: '4', fileName: 'finale.mp3', relativePath: 'album_b/finale.mp3', displayName: 'finale' },
+    ];
+    const list = formatTrackList(dupTracks, { listFormat: 'grouped' });
+    assert.ok(list.text.includes('[album_a] (2 tracks):'));
+    assert.ok(list.text.includes('- album_a/intro.mp3'));
+    assert.ok(list.text.includes('- tavern.mp3'));
+    assert.ok(!list.text.includes('- album_a/tavern.mp3'));
+    assert.ok(list.text.includes('[album_b] (2 tracks):'));
+    assert.ok(list.text.includes('- album_b/Intro.mp3'));
+    assert.ok(list.text.includes('- finale.mp3'));
+    assert.ok(!list.text.includes('- album_b/finale.mp3'));
+});
+
 test('supports filename-only format and maxTracksInPrompt cap', () => {
     const list = formatTrackList(TRACKS, { listFormat: 'filename', maxTracksInPrompt: 2 });
     assert.equal(list.shownCount, 2);

@@ -322,9 +322,13 @@ function registerMessageFormatterHook() {
 }
 
 function registerGenerateInterceptor() {
-    globalThis.localMusicGenerateInterceptor = async (chat) => {
+    globalThis.localMusicGenerateInterceptor = async (chat, _contextSize, _abort, type) => {
         if (!settings.enabled || !settings.stripTagsFromPrompt) return;
-        stripTagsFromChatMessages(chat, { includeUser: settings.allowUserTags });
+        // On Continue, leave the last message intact so its prefill and saved text keep any tag
+        stripTagsFromChatMessages(chat, {
+            includeUser: settings.allowUserTags,
+            skipLast: type === 'continue',
+        });
     };
 }
 

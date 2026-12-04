@@ -356,13 +356,15 @@ export function stripMusicTags(text) {
  * accumulate tokens in outgoing LLM context while leaving saved chat history intact).
  *
  * @param {Array<{ mes?: string, is_system?: boolean, is_user?: boolean }>} chatMessages
- * @param {{ includeUser?: boolean }} [options]
+ * @param {{ includeUser?: boolean, skipLast?: boolean }} [options]
  * @returns {number} Number of messages modified
  */
-export function stripTagsFromChatMessages(chatMessages, { includeUser = true } = {}) {
+export function stripTagsFromChatMessages(chatMessages, { includeUser = true, skipLast = false } = {}) {
     if (!Array.isArray(chatMessages)) return 0;
+    const end = skipLast ? Math.max(0, chatMessages.length - 1) : chatMessages.length;
     let modified = 0;
-    for (const msg of chatMessages) {
+    for (let i = 0; i < end; i++) {
+        const msg = chatMessages[i];
         if (!msg || typeof msg.mes !== 'string' || msg.is_system) continue;
         if (msg.is_user && !includeUser) continue;
         const cleaned = stripMusicTags(msg.mes);

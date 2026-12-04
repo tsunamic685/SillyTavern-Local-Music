@@ -97,6 +97,16 @@ test('stripTagsFromChatMessages strips tags from outgoing chat history while res
     const modifiedWithUser = stripTagsFromChatMessages(messages, { includeUser: true });
     assert.equal(modifiedWithUser, 1);
     assert.equal(messages[1].mes, 'Play tavern music');
+
+    // skipLast preserves the trailing message being continued
+    const continueMessages = [
+        { is_system: false, is_user: false, mes: 'Earlier scene.\n[music play="old.mp3"]' },
+        { is_system: false, is_user: false, mes: 'Current scene.\n[music folder="tavern"]' },
+    ];
+    const continueModified = stripTagsFromChatMessages(continueMessages, { includeUser: true, skipLast: true });
+    assert.equal(continueModified, 1);
+    assert.equal(continueMessages[0].mes, 'Earlier scene.');
+    assert.ok(continueMessages[1].mes.includes('[music folder="tavern"]'));
 });
 
 test('resolveTrack handles exact, case-insensitive, extensionless, and normalized matches', () => {
