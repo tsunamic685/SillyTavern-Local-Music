@@ -19,16 +19,17 @@ In your SillyTavern `config.yaml`, set:
 enableServerPlugins: true
 ```
 
-### 2. Install the Server Plugin
-Symlink or copy `server-plugin/` into SillyTavern's `plugins/` directory:
+### 2. Install the UI Extension
+Install directly inside SillyTavern via **Extensions → Install extension**:
+```
+https://github.com/tsunamic685/SillyTavern-Local-Music
+```
+Or clone/symlink it into `SillyTavern/public/scripts/extensions/third-party/SillyTavern-Local-Music`.
+
+### 3. Install the Server Plugin
+Symlink or copy the `server-plugin/` folder into SillyTavern's `plugins/` directory:
 ```bash
 ln -s /path/to/SillyTavern-Local-Music/server-plugin /path/to/SillyTavern/plugins/local-music
-```
-
-### 3. Install the UI Extension
-Symlink or copy the repository root into SillyTavern's third-party extensions directory:
-```bash
-ln -s /path/to/SillyTavern-Local-Music /path/to/SillyTavern/public/scripts/extensions/third-party/SillyTavern-Local-Music
 ```
 
 ### 4. Restart SillyTavern

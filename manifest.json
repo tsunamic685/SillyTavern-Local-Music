@@ -5,8 +5,8 @@
     "optional": [],
     "js": "index.js",
     "css": "style.css",
-    "author": "Local Music",
+    "author": "tsunamic685",
     "version": "1.0.0",
-    "homePage": "",
-    "auto_update": false
+    "homePage": "https://github.com/tsunamic685/SillyTavern-Local-Music",
+    "auto_update": true
 }

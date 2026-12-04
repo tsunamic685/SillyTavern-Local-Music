@@ -8,8 +8,15 @@ import { createRequire } from 'node:module';
 import plugin from '../server-plugin/index.mjs';
 
 const require = createRequire(import.meta.url);
-// Use SillyTavern's installed Express for realistic integration testing without extra deps
-const express = require('/home/claude/SillyTavern/node_modules/express');
+let express = null;
+for (const candidate of ['express', '/home/claude/SillyTavern/node_modules/express', '../../SillyTavern/node_modules/express']) {
+    try {
+        express = require(candidate);
+        break;
+    } catch {
+        // Try next candidate
+    }
+}
 
 function makeTempWav(dir, name) {
     // Minimal valid 44-byte WAV header + 256 bytes of PCM silence
@@ -34,7 +41,7 @@ function makeTempWav(dir, name) {
     return { full, buf };
 }
 
-test('server plugin endpoints: health, scan, tracks, browse, stream with Range, and security checks', async () => {
+test('server plugin endpoints: health, scan, tracks, browse, stream with Range, and security checks', { skip: !express && 'express not installed in environment' }, async () => {
     const musicDir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-music-int-'));
     const subDir = path.join(musicDir, 'tavern');
     fs.mkdirSync(subDir);
