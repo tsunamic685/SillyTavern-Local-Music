@@ -96,6 +96,37 @@ export async function scanMusicFolders({ folders, recursive }) {
 }
 
 /**
+ * Open the native OS folder picker dialog on the host via the server plugin.
+ * @param {string} [initialPath]
+ * @returns {Promise<{ ok: boolean, path?: string|null, cancelled?: boolean, unsupported?: boolean, busy?: boolean, error?: string }>}
+ */
+export async function pickServerFolder(initialPath) {
+    try {
+        const res = await fetch(`${PLUGIN_API_BASE}/pick-folder`, {
+            method: 'POST',
+            headers: getHeaders(),
+            body: JSON.stringify(initialPath ? { path: initialPath } : {}),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            return {
+                ok: false,
+                unsupported: Boolean(data?.unsupported || res.status === 501 || res.status === 404),
+                busy: Boolean(data?.busy || res.status === 409),
+                error: data?.error || `Folder picker failed (HTTP ${res.status})`,
+            };
+        }
+        return data;
+    } catch (error) {
+        return {
+            ok: false,
+            unsupported: true,
+            error: error?.message || 'Failed to open folder picker',
+        };
+    }
+}
+
+/**
  * Browse subdirectories on the host machine via the server plugin.
  * @param {string} [targetPath]
  * @returns {Promise<{ ok: boolean, currentPath?: string, parentPath?: string|null, directories?: Array<{ name: string, path: string }>, audioCount?: number, error?: string }>}

@@ -3,20 +3,23 @@ import {
     PLAYER_PLACEMENTS,
     PROMPT_KEY,
     PROMPT_POSITIONS,
+    TRIGGER_MODES,
     mergeSettings,
 } from './src/constants.js';
 import {
     parseMusicCommands,
     resolveCommandTracks,
-    resolveTrack,
+    resolveTrackOrFolder,
     stripMusicTags,
 } from './src/parser.js';
-import { buildExtensionPrompt } from './src/prompt-builder.js';
+import { buildExtensionPrompt, buildPromptPreview } from './src/prompt-builder.js';
 import { checkPluginHealth, scanMusicFolders } from './src/api.js';
 import { LocalMusicPlayer } from './src/player.js';
 import { renderMessageWidgets, syncAllInlineWidgets } from './src/inline-widget.js';
 import { mountFloatingWidget } from './src/floating-widget.js';
 import { mountSettingsUI } from './src/settings-ui.js';
+import { getToolCallingSupport, syncFunctionToolRegistration } from './src/tool-handler.js';
+import { createSeparateDjRunner } from './src/separate-dj.js';
 
 const getContext = () => globalThis.SillyTavern.getContext();
 
@@ -32,7 +35,10 @@ let libraryState = {
 let player = null;
 let settingsUi = null;
 let floatingWidget = null;
+let separateDj = null;
+let separateDjStatus = { busy: false, message: '', isError: false };
 const pendingAutoPlayIds = new Set();
+const pendingDjIds = new Set();
 
 function shouldShowInlineWidgets() {
     return settings.playerPlacement === PLAYER_PLACEMENTS.INLINE
@@ -55,7 +61,7 @@ function saveSettings() {
 }
 
 function getPromptPreview() {
-    return buildExtensionPrompt({
+    return buildPromptPreview({
         settings,
         tracks: libraryState.tracks,
         playbackState: player ? player.getState() : null,
@@ -64,21 +70,32 @@ function getPromptPreview() {
 
 function updatePromptInjection() {
     const ctx = getContext();
-    if (typeof ctx.setExtensionPrompt !== 'function') return;
-
-    const promptText = getPromptPreview();
-    if (!promptText) {
-        ctx.setExtensionPrompt(PROMPT_KEY, '', PROMPT_POSITIONS.NONE, 0);
-    } else {
-        ctx.setExtensionPrompt(
-            PROMPT_KEY,
-            promptText,
-            settings.promptPosition,
-            settings.promptDepth,
-            false,
-            settings.promptRole,
-        );
+    if (typeof ctx.setExtensionPrompt === 'function') {
+        const promptText = buildExtensionPrompt({
+            settings,
+            tracks: libraryState.tracks,
+            playbackState: player ? player.getState() : null,
+        });
+        if (!promptText) {
+            ctx.setExtensionPrompt(PROMPT_KEY, '', PROMPT_POSITIONS.NONE, 0);
+        } else {
+            ctx.setExtensionPrompt(
+                PROMPT_KEY,
+                promptText,
+                settings.promptPosition,
+                settings.promptDepth,
+                false,
+                settings.promptRole,
+            );
+        }
     }
+
+    syncFunctionToolRegistration({
+        getContext,
+        getSettings: () => settings,
+        getTracks: () => libraryState.tracks,
+        executeEntries: executeParsedEntries,
+    });
 
     settingsUi?.syncPromptPreview?.();
 }
@@ -183,8 +200,13 @@ async function processRenderedMessage(messageId, { allowAutoPlay = false } = {})
 
     if (allowAutoPlay && pendingAutoPlayIds.has(id)) {
         pendingAutoPlayIds.delete(id);
-        if (settings.autoPlay && entries.length > 0) {
-            await executeParsedEntries(entries, id);
+        const djRequested = pendingDjIds.delete(id);
+        if (settings.autoPlay) {
+            if (entries.length > 0) {
+                await executeParsedEntries(entries, id);
+            } else if (djRequested && !msg.is_user && settings.triggerMode === TRIGGER_MODES.SEPARATE && separateDj) {
+                separateDj.run({ messageId: id });
+            }
         }
     }
 }
@@ -256,8 +278,11 @@ async function updateSettings(patch, { rescan = false, rerenderChat = false } = 
         player.setFadeMs(settings.fadeMs);
     }
 
-    if (!settings.enabled && player) {
-        await player.stop({ fade: false });
+    if (!settings.enabled) {
+        separateDj?.cancel();
+        if (player) {
+            await player.stop({ fade: false });
+        }
     }
 
     if (rescan) {
@@ -303,21 +328,30 @@ function registerSlashCommands() {
     try {
         SlashCommandParser.addCommandObject(SlashCommand.fromProps({
             name: 'music-play',
-            helpString: 'Play a track (or |-separated playlist) from your scanned Local Music folders.',
+            helpString: 'Play a track, folder name, or |-separated playlist from your scanned Local Music folders.',
             unnamedArgumentList: [
                 SlashCommandArgument.fromProps({
-                    description: 'Track filename or |-separated list of filenames',
+                    description: 'Track filename, folder name, or |-separated list',
                     typeList: [ARGUMENT_TYPE.STRING],
                     isRequired: true,
                 }),
             ],
             callback: async (_args, value) => {
                 const raw = String(value || '').trim();
-                if (!raw) return 'Provide a track filename to play.';
+                if (!raw) return 'Provide a track filename or folder name to play.';
                 const queries = raw.split('|').map(s => s.trim()).filter(Boolean);
-                const resolved = queries.map(q => resolveTrack(q, libraryState.tracks)).filter(Boolean);
+                const resolved = [];
+                const seen = new Set();
+                for (const q of queries) {
+                    for (const t of resolveTrackOrFolder(q, libraryState.tracks)) {
+                        if (!seen.has(t.id)) {
+                            seen.add(t.id);
+                            resolved.push(t);
+                        }
+                    }
+                }
                 if (resolved.length === 0) {
-                    return `No matching track found for "${raw}".`;
+                    return `No matching track or folder found for "${raw}".`;
                 }
                 await player.playTracks(resolved, {
                     loopMode: resolved.length > 1 ? settings.defaultPlaylistLoop : settings.defaultSingleLoop,
@@ -325,7 +359,7 @@ function registerSlashCommands() {
                     messageId: null,
                     cardKey: null,
                 });
-                return `Playing: ${resolved.map(t => t.relativePath).join(', ')}`;
+                return `Playing (${resolved.length}): ${resolved.map(t => t.relativePath).join(', ')}`;
             },
         }));
 
@@ -355,6 +389,16 @@ function registerSlashCommands() {
                 return `Scanned ${libraryState.tracks.length} track(s).`;
             },
         }));
+
+        SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+            name: 'music-auto',
+            helpString: 'Ask the AI in a separate quiet background call to pick music for the current scene.',
+            callback: async () => {
+                if (!separateDj) return 'Local Music is not initialized.';
+                const res = await separateDj.run();
+                return res.summary || res.error || 'Done.';
+            },
+        }));
     } catch (err) {
         console.warn('[Local Music] Failed to register slash commands:', err);
     }
@@ -372,6 +416,7 @@ function registerEvents() {
         const id = Number(messageId);
         if (Number.isInteger(id)) {
             pendingAutoPlayIds.add(id);
+            pendingDjIds.add(id);
         }
     });
 
@@ -416,6 +461,8 @@ function registerEvents() {
 
     eventSource.on(eventTypes.CHAT_CHANGED, async () => {
         pendingAutoPlayIds.clear();
+        pendingDjIds.clear();
+        separateDj?.cancel();
         if (settings.stopOnChatChange && player) {
             await player.stop({ fade: false });
         }
@@ -426,6 +473,14 @@ function registerEvents() {
         eventSource.on(eventTypes.GENERATION_STARTED, () => {
             updatePromptInjection();
         });
+    }
+
+    for (const evName of ['CHATCOMPLETION_SOURCE_CHANGED', 'CHATCOMPLETION_MODEL_CHANGED', 'SETTINGS_UPDATED']) {
+        if (eventTypes[evName]) {
+            eventSource.on(eventTypes[evName], () => {
+                settingsUi?.syncModeStatus?.();
+            });
+        }
     }
 }
 
@@ -455,6 +510,18 @@ async function init() {
     registerEvents();
     registerSlashCommands();
 
+    separateDj = createSeparateDjRunner({
+        getContext,
+        getSettings: () => settings,
+        getTracks: () => libraryState.tracks,
+        getPlaybackState: () => (player ? player.getState() : null),
+        executeEntries: executeParsedEntries,
+        onStatus: (status) => {
+            separateDjStatus = status;
+            settingsUi?.syncModeStatus?.();
+        },
+    });
+
     floatingWidget = mountFloatingWidget({
         getSettings: () => settings,
         updateSettings,
@@ -467,6 +534,9 @@ async function init() {
         rescan: rescanLibrary,
         getLibraryState: () => libraryState,
         getPromptPreview,
+        getToolCallingSupport: () => getToolCallingSupport(getContext()),
+        getSeparateDjStatus: () => separateDjStatus,
+        triggerSeparateDj: () => separateDj.run(),
         player,
     });
 
