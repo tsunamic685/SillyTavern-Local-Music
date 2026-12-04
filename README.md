@@ -1,11 +1,11 @@
 # SillyTavern Local Music
 
-A SillyTavern UI extension + companion server plugin that lets an AI play local music tracks and playlists directly inside SillyTavern.
+A SillyTavern extension + companion server plugin that lets an AI play local music tracks and playlists directly inside SillyTavern.
 
 ## Features
 
-- **Local Folder Scanning**: Point the extension at one or more local folders (with optional recursive scanning and a built-in folder browser). Supports `.mp3`, `.ogg`, `.oga`, `.wav`, `.flac`, `.m4a`, `.aac`, `.opus`, `.webm`, and `.weba`.
-- **Automatic Prompt Injection**: Injects your available track filenames, currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with fully customizable template, depth, role, and track cap.
+- **Local Folder Scanning**: Point the extension at one or more local folders (with optional recursive scanning and a built-in folder browser). Supports `.mp3`, `.flac`, `.m4a`, `.aac`, `.opus`, `.ogg`, `.oga`, `.wav`, `.webm`, and `.weba`.
+- **Automatic Prompt Injection**: Injects your available track filenames, currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with customizable template, depth, role, and track cap.
 - **Universal Inline Tags**: Works with every LLM backend/model (no native tool-calling required). Raw `[music ...]` tags are automatically hidden from chat display (configurable) without removing them from conversation history.
 - **Flexible Player Widget**: Defaults to a clean, collapsible, draggable **Docked Right** player widget so your chat stays clutter-free—or switch in settings to Docked Left, Bottom Right/Left, Inline in Chat, Both, or Extensions Panel Only. Supports play/pause, previous/next, seek bar, loop modes (`none`, `track`, `playlist`), shuffle, volume, and expandable playlist queues.
 - **Extensions Panel Console**: Full transport controls, track library browser with one-click auditioning, folder management, and live prompt preview in SillyTavern's Extensions drawer.
@@ -13,37 +13,69 @@ A SillyTavern UI extension + companion server plugin that lets an AI play local 
 
 ## Installation
 
-### 1. Enable Server Plugins in SillyTavern
-In your SillyTavern `config.yaml`, set:
-```yaml
-enableServerPlugins: true
+Because web browsers cannot directly read arbitrary music folders from your computer, this extension has two parts: the **UI extension** (installed inside SillyTavern) and a small **server plugin** (which scans and streams your local audio folders).
+
+### Step 1: Install the UI Extension
+1. Open SillyTavern and click the **Extensions** icon (stacked cubes) in the top bar.
+2. Click **Install extension**.
+3. Paste this URL and click **Install**:
+   ```
+   https://github.com/tsunamic685/SillyTavern-Local-Music
+   ```
+
+### Step 2: Install the Server Plugin
+Locate the `server-plugin` folder that SillyTavern just downloaded inside your SillyTavern directory:
+- If you chose **Install for current user**:
+  `SillyTavern/data/default-user/extensions/SillyTavern-Local-Music/server-plugin`
+- If you chose **Install for all users**:
+  `SillyTavern/public/scripts/extensions/third-party/SillyTavern-Local-Music/server-plugin`
+
+Copy that `server-plugin` folder into `SillyTavern/plugins/` and rename it to `local-music`, so your folder looks like this:
+```
+SillyTavern/
+└── plugins/
+    └── local-music/
+        ├── index.mjs
+        ├── package.json
+        └── scanner.mjs
 ```
 
-### 2. Install the UI Extension
-Install directly inside SillyTavern via **Extensions → Install extension**:
-```
-https://github.com/tsunamic685/SillyTavern-Local-Music
-```
-Or clone/symlink it into `SillyTavern/public/scripts/extensions/third-party/SillyTavern-Local-Music`.
-
-### 3. Install the Server Plugin
-Symlink or copy the `server-plugin/` folder into SillyTavern's `plugins/` directory:
+*(Optional — Linux/macOS symlink: instead of copying, you can link it so updates apply automatically:*
 ```bash
 ln -s /path/to/SillyTavern-Local-Music/server-plugin /path/to/SillyTavern/plugins/local-music
 ```
+*)*
 
-### 4. Restart SillyTavern
-Restart SillyTavern, open the **Extensions** panel → **Local Music**, add one or more music folders, and click **Rescan**.
+### Step 3: Enable Server Plugins in SillyTavern
+1. Open `config.yaml` in your main `SillyTavern/` folder with any text editor.
+2. Find `enableServerPlugins: false` (near the bottom of the file) and change it to:
+   ```yaml
+   enableServerPlugins: true
+   ```
+3. Save `config.yaml`.
+
+### Step 4: Restart SillyTavern & Add Your Music Folders
+1. Fully close and restart SillyTavern.
+   - In the SillyTavern terminal/console window, you should see:
+     `Initializing plugin from .../plugins/local-music/index.mjs`
+2. In SillyTavern, open **Extensions → Local Music**.
+3. Confirm the status bar at the top shows a green dot (**Plugin connected**).
+4. Under **Music Folders**, either type/paste a folder path (for example `C:\Users\You\Music` or `~/Music`) and click **+ Add**, or click the **folder icon** to browse your computer and click **Use Folder**.
+5. Expand **Track Library** to verify your tracks were found and preview them with the Play button.
+
+### Troubleshooting
+- **"Server plugin not detected" (red dot)**: Double-check that `enableServerPlugins: true` is saved in `config.yaml`, that `SillyTavern/plugins/local-music/index.mjs` exists, and that you restarted SillyTavern afterward.
+- **Updating later**: If you copied `server-plugin/` in Step 2 (rather than symlinking it), re-copy it into `SillyTavern/plugins/local-music/` after updating the extension if the server plugin changes.
 
 ## AI Tag Syntax
 
-The extension automatically instructs the AI to use inline tags like:
+Once at least one folder with audio files is added, the extension automatically injects your track list and instructions into the AI prompt. The AI controls playback using inline tags:
 
 - **Single track**:
   ```
   [music play="tavern_lute.mp3" loop="true"]
   ```
-- **Playlist**:
+- **Playlist** (separate filenames with `|`):
   ```
   [music playlist="rainy_night.mp3 | distant_thunder.ogg | hearth_fire.mp3" loop="playlist" shuffle="false"]
   ```
@@ -58,7 +90,7 @@ The extension automatically instructs the AI to use inline tags like:
   [music action="resume"]
   ```
 
-The parser also accepts forgiving variations (e.g. `[music stop]`, `[music: track.mp3]`, `<music play="..." />`, case-insensitive filenames, or omitted extensions).
+The parser also accepts forgiving variations (e.g., `[music stop]`, `[music: track.mp3]`, `<music play="..." />`, case-insensitive filenames, or omitted file extensions).
 
 ## Running Tests
 
