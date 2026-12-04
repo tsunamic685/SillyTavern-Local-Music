@@ -1,15 +1,30 @@
 import { DEFAULT_PROMPT_TEMPLATE } from './constants.js';
+import { listLibraryFolders } from './parser.js';
+
+/**
+ * Format available folders for prompt injection so the AI can play whole folders in one tag.
+ *
+ * @param {Array<{ relativePath: string, folderName?: string }>} tracks
+ * @returns {string}
+ */
+export function formatFolderList(tracks) {
+    const folders = listLibraryFolders(tracks);
+    if (folders.length === 0) return '';
+
+    const lines = folders.map(f => `- ${f.path}/ (${f.trackCount} track${f.trackCount === 1 ? '' : 's'})`);
+    return `Available Folders (use with [music folder="..."] to play all tracks in a folder):\n${lines.join('\n')}`;
+}
 
 /**
  * Format the track list for injection into the AI prompt.
  *
- * @param {Array<{ fileName: string, relativePath: string }>} tracks
- * @param {{ listFormat?: 'relative'|'filename', maxTracksInPrompt?: number }} [options]
+ * @param {Array<{ fileName: string, relativePath: string, folderName?: string }>} tracks
+ * @param {{ listFormat?: 'relative'|'filename'|'folders', maxTracksInPrompt?: number }} [options]
  * @returns {{ text: string, shownCount: number, totalCount: number, truncated: boolean }}
  */
 export function formatTrackList(tracks, options = {}) {
     const list = Array.isArray(tracks) ? tracks : [];
-    const format = options.listFormat === 'filename' ? 'filename' : 'relative';
+    const format = ['filename', 'folders'].includes(options.listFormat) ? options.listFormat : 'relative';
     const maxTracks = Number(options.maxTracksInPrompt) || 0;
 
     if (list.length === 0) {
@@ -18,6 +33,22 @@ export function formatTrackList(tracks, options = {}) {
             shownCount: 0,
             totalCount: 0,
             truncated: false,
+        };
+    }
+
+    if (format === 'folders') {
+        const folders = listLibraryFolders(list);
+        const slice = maxTracks > 0 && folders.length > maxTracks ? folders.slice(0, maxTracks) : folders;
+        const truncated = slice.length < folders.length;
+        const lines = slice.map(f => `- ${f.path}/ (${f.trackCount} track${f.trackCount === 1 ? '' : 's'})`);
+        if (truncated) {
+            lines.push(`... (${folders.length - slice.length} more folders omitted)`);
+        }
+        return {
+            text: lines.join('\n'),
+            shownCount: slice.length,
+            totalCount: folders.length,
+            truncated,
         };
     }
 
@@ -102,12 +133,16 @@ export function buildExtensionPrompt({ settings, tracks, playbackState = null })
         maxTracksInPrompt: settings.maxTracksInPrompt,
     });
 
+    // Avoid repeating the folder list twice when listFormat is already "folders"
+    const folderSection = settings.listFormat === 'folders' ? '' : formatFolderList(tracks);
+
     const currentLine = settings.includeCurrentTrack
         ? formatCurrentPlayback(playbackState, { listFormat: settings.listFormat })
         : '';
 
     let output = template
         .replace(/\{\{\s*tracks\s*\}\}/gi, trackList.text)
+        .replace(/\{\{\s*folders\s*\}\}/gi, folderSection)
         .replace(/\{\{\s*current\s*\}\}/gi, currentLine);
 
     // If user customized template without {{tracks}}, append track list cleanly

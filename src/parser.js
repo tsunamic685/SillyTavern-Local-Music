@@ -180,11 +180,12 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
 
         const tracks = splitTrackList(clean);
         if (tracks.length === 0) return null;
-        const isPlaylist = tracks.length > 1;
+        const isPlaylist = tracks.length > 1 || tracks.some(t => /\/\*?$/.test(t));
         return {
             raw: rawTag,
             action: 'play',
             tracks,
+            folders: [],
             loop: parseLoopMode(undefined, isPlaylist, defaults),
             shuffle: false,
             volume: null,
@@ -196,6 +197,7 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
 
     const rawPlay = attrs.play || attrs.track || attrs.file || attrs.song || '';
     const rawPlaylist = attrs.playlist || attrs.tracks || attrs.queue || attrs.songs || '';
+    const rawFolder = attrs.folder || attrs.folders || attrs.dir || attrs.directory || '';
 
     let action = explicitAction;
     if (!action) {
@@ -204,7 +206,7 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
         else if (flags.includes('resume')) action = 'resume';
         else if (flags.includes('next') || flags.includes('skip')) action = 'next';
         else if (flags.includes('prev') || flags.includes('previous')) action = 'prev';
-        else if (rawPlay || rawPlaylist) action = 'play';
+        else if (rawPlay || rawPlaylist || rawFolder) action = 'play';
     }
 
     if (action === 'previous') action = 'prev';
@@ -215,6 +217,7 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
             raw: rawTag,
             action,
             tracks: [],
+            folders: [],
             loop: LOOP_MODES.NONE,
             shuffle: false,
             volume: parseVolume(attrs.volume),
@@ -225,12 +228,16 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
         ...splitTrackList(rawPlay),
         ...splitTrackList(rawPlaylist),
     ];
+    const folderQueries = splitTrackList(rawFolder);
 
-    if (trackQueries.length === 0) {
+    if (trackQueries.length === 0 && folderQueries.length === 0) {
         return null;
     }
 
-    const isPlaylist = trackQueries.length > 1 || Boolean(rawPlaylist);
+    const isPlaylist = trackQueries.length + folderQueries.length > 1
+        || Boolean(rawPlaylist)
+        || folderQueries.length > 0
+        || trackQueries.some(t => /\/\*?$/.test(t));
     const loopAttr = attrs.loop !== undefined ? attrs.loop : (flags.includes('loop') ? 'true' : undefined);
     const shuffleAttr = attrs.shuffle !== undefined ? attrs.shuffle : (flags.includes('shuffle') ? 'true' : undefined);
 
@@ -238,6 +245,7 @@ function buildCommand(rawTag, colonShorthand, attrBody, defaults = {}) {
         raw: rawTag,
         action: action === 'queue' ? 'queue' : 'play',
         tracks: trackQueries,
+        folders: folderQueries,
         loop: parseLoopMode(loopAttr, isPlaylist, defaults),
         shuffle: parseBool(shuffleAttr, false),
         volume: parseVolume(attrs.volume),
@@ -423,19 +431,185 @@ export function resolveTrack(query, tracks) {
 }
 
 /**
- * Resolve all track queries in a parsed command.
+ * Extract the relative directory path of a track (empty string if at root).
+ * @param {{ relativePath?: string }} track
+ * @returns {string}
+ */
+function getTrackDir(track) {
+    const rel = String(track?.relativePath || '').replace(/\\/g, '/');
+    const idx = rel.lastIndexOf('/');
+    return idx >= 0 ? rel.slice(0, idx) : '';
+}
+
+/**
+ * Normalize a folder query/name for comparison.
+ * @param {string} name
+ * @returns {string}
+ */
+function normalizeFolderKey(name) {
+    return String(name || '')
+        .replace(/\\/g, '/')
+        .replace(/^\/+|\/+\*?$/g, '')
+        .toLowerCase()
+        .replace(/[_\-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+/**
+ * List distinct folder paths present in the track library along with track counts.
+ * Includes subdirectories (and root configured folder names when tracks live at root).
+ *
+ * @param {Array<{ relativePath: string, folderName?: string }>} tracks
+ * @returns {Array<{ path: string, trackCount: number }>}
+ */
+export function listLibraryFolders(tracks) {
+    if (!Array.isArray(tracks) || tracks.length === 0) return [];
+    const counts = new Map();
+
+    for (const track of tracks) {
+        const dir = getTrackDir(track);
+        if (dir) {
+            counts.set(dir, (counts.get(dir) || 0) + 1);
+        } else if (track.folderName) {
+            counts.set(track.folderName, (counts.get(track.folderName) || 0) + 1);
+        }
+    }
+
+    return Array.from(counts.entries())
+        .map(([dirPath, trackCount]) => ({ path: dirPath, trackCount }))
+        .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+/**
+ * Resolve a folder name/path query to all matching tracks inside that folder (recursively).
+ *
+ * @param {string} query
+ * @param {Array<{ id: string, fileName: string, relativePath: string, displayName: string, folderName?: string }>} tracks
+ * @returns {Array<object>}
+ */
+export function resolveFolderTracks(query, tracks) {
+    if (!query || !Array.isArray(tracks) || tracks.length === 0) return [];
+
+    const clean = String(query)
+        .trim()
+        .replace(/^["']|["']$/g, '')
+        .replace(/\\/g, '/')
+        .replace(/^\.\//, '')
+        .replace(/^\/+|\/+\*?$/g, '');
+    if (!clean) return [];
+    const lower = clean.toLowerCase();
+
+    const dirMatches = (predicate) => tracks.filter((t) => {
+        const dir = getTrackDir(t);
+        return predicate(dir, t);
+    });
+
+    // 1. Exact relative directory path or parent prefix match (e.g. "combat" or "OSTs/combat")
+    let matched = dirMatches(dir => dir === clean || dir.startsWith(`${clean}/`));
+    if (matched.length > 0) return matched;
+
+    // 2. Case-insensitive relative directory path or prefix match
+    matched = dirMatches((dir) => {
+        const dLower = dir.toLowerCase();
+        return dLower === lower || dLower.startsWith(`${lower}/`);
+    });
+    if (matched.length > 0) return matched;
+
+    // 3. Case-insensitive suffix or segment match on directory path (e.g. "combat" inside "OSTs/combat")
+    matched = dirMatches((dir) => {
+        const dLower = dir.toLowerCase();
+        if (dLower.endsWith(`/${lower}`)) return true;
+        return dLower.split('/').includes(lower);
+    });
+    if (matched.length > 0) return matched;
+
+    // 4. Case-insensitive root folderName match (e.g. "Music" plays everything inside /home/claude/Music)
+    matched = tracks.filter(t => String(t.folderName || '').toLowerCase() === lower);
+    if (matched.length > 0) return matched;
+
+    // 5. Normalized match (underscores/hyphens/spaces unified) on full dir, segment, or root folderName
+    const normQuery = normalizeFolderKey(clean);
+    if (normQuery) {
+        matched = dirMatches((dir, t) => {
+            if (normalizeFolderKey(dir) === normQuery) return true;
+            if (dir.split('/').some(seg => normalizeFolderKey(seg) === normQuery)) return true;
+            if (t.folderName && normalizeFolderKey(t.folderName) === normQuery) return true;
+            return false;
+        });
+        if (matched.length > 0) return matched;
+
+        // 6. Unambiguous substring match across distinct folder paths
+        if (normQuery.length >= 3) {
+            const folders = listLibraryFolders(tracks);
+            const candidates = folders.filter(f => normalizeFolderKey(f.path).includes(normQuery));
+            if (candidates.length === 1) {
+                const target = candidates[0].path.toLowerCase();
+                return dirMatches((dir, t) => {
+                    const dLower = dir.toLowerCase();
+                    return dLower === target
+                        || dLower.startsWith(`${target}/`)
+                        || (!dir && String(t.folderName || '').toLowerCase() === target);
+                });
+            }
+        }
+    }
+
+    return [];
+}
+
+/**
+ * Resolve all track and folder queries in a parsed command (deduplicating tracks in order).
  * @param {object} command
  * @param {Array<object>} libraryTracks
  * @returns {{ command: object, resolved: Array<object>, unresolved: string[] }}
  */
 export function resolveCommandTracks(command, libraryTracks) {
     const resolved = [];
+    const seenIds = new Set();
     const unresolved = [];
 
+    const addTracks = (list) => {
+        for (const t of list) {
+            if (!seenIds.has(t.id)) {
+                seenIds.add(t.id);
+                resolved.push(t);
+            }
+        }
+    };
+
+    // Explicit folder="..." queries
+    for (const folderQuery of command.folders || []) {
+        const matches = resolveFolderTracks(folderQuery, libraryTracks);
+        if (matches.length > 0) {
+            addTracks(matches);
+        } else {
+            unresolved.push(folderQuery);
+        }
+    }
+
+    // Track (or folder fallback) queries from play="..." / playlist="..."
     for (const query of command.tracks || []) {
-        const match = resolveTrack(query, libraryTracks);
-        if (match) {
-            resolved.push(match);
+        const explicitFolder = /\/\*?$/.test(String(query || '').trim());
+        if (explicitFolder) {
+            const folderMatches = resolveFolderTracks(query, libraryTracks);
+            if (folderMatches.length > 0) {
+                addTracks(folderMatches);
+            } else {
+                unresolved.push(query);
+            }
+            continue;
+        }
+
+        const trackMatch = resolveTrack(query, libraryTracks);
+        if (trackMatch) {
+            addTracks([trackMatch]);
+            continue;
+        }
+
+        const folderMatches = resolveFolderTracks(query, libraryTracks);
+        if (folderMatches.length > 0) {
+            addTracks(folderMatches);
         } else {
             unresolved.push(query);
         }

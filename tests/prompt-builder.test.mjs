@@ -62,3 +62,18 @@ test('formatCurrentPlayback handles idle state', () => {
     assert.equal(formatCurrentPlayback(null), 'Current music status: Nothing is currently playing.');
     assert.equal(DEFAULT_SETTINGS.injectPrompt, true);
 });
+
+test('includes Available Folders in default prompt and supports folders-only mode', () => {
+    const defaultPrompt = buildExtensionPrompt({ settings: mergeSettings(), tracks: TRACKS });
+    assert.ok(defaultPrompt.includes('Available Folders'));
+    assert.ok(defaultPrompt.includes('- ambient/ (1 track)'));
+    assert.ok(defaultPrompt.includes('[music folder='));
+
+    const foldersOnlyPrompt = buildExtensionPrompt({
+        settings: mergeSettings({ listFormat: 'folders' }),
+        tracks: TRACKS,
+    });
+    assert.ok(foldersOnlyPrompt.includes('- fantasy/ (1 track)'));
+    assert.ok(!foldersOnlyPrompt.includes('tavern.mp3'));
+    assert.ok(!foldersOnlyPrompt.includes('Available Folders'));
+});

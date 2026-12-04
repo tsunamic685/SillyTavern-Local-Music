@@ -8,6 +8,7 @@ import {
 import {
     parseMusicCommands,
     resolveCommandTracks,
+    resolveFolderTracks,
     resolveTrack,
     stripMusicTags,
 } from './src/parser.js';
@@ -303,21 +304,32 @@ function registerSlashCommands() {
     try {
         SlashCommandParser.addCommandObject(SlashCommand.fromProps({
             name: 'music-play',
-            helpString: 'Play a track (or |-separated playlist) from your scanned Local Music folders.',
+            helpString: 'Play a track, folder name, or |-separated playlist from your scanned Local Music folders.',
             unnamedArgumentList: [
                 SlashCommandArgument.fromProps({
-                    description: 'Track filename or |-separated list of filenames',
+                    description: 'Track filename, folder name, or |-separated list',
                     typeList: [ARGUMENT_TYPE.STRING],
                     isRequired: true,
                 }),
             ],
             callback: async (_args, value) => {
                 const raw = String(value || '').trim();
-                if (!raw) return 'Provide a track filename to play.';
+                if (!raw) return 'Provide a track filename or folder name to play.';
                 const queries = raw.split('|').map(s => s.trim()).filter(Boolean);
-                const resolved = queries.map(q => resolveTrack(q, libraryState.tracks)).filter(Boolean);
+                const resolved = [];
+                const seen = new Set();
+                for (const q of queries) {
+                    const track = resolveTrack(q, libraryState.tracks);
+                    const matches = track ? [track] : resolveFolderTracks(q, libraryState.tracks);
+                    for (const t of matches) {
+                        if (!seen.has(t.id)) {
+                            seen.add(t.id);
+                            resolved.push(t);
+                        }
+                    }
+                }
                 if (resolved.length === 0) {
-                    return `No matching track found for "${raw}".`;
+                    return `No matching track or folder found for "${raw}".`;
                 }
                 await player.playTracks(resolved, {
                     loopMode: resolved.length > 1 ? settings.defaultPlaylistLoop : settings.defaultSingleLoop,
@@ -325,7 +337,7 @@ function registerSlashCommands() {
                     messageId: null,
                     cardKey: null,
                 });
-                return `Playing: ${resolved.map(t => t.relativePath).join(', ')}`;
+                return `Playing (${resolved.length}): ${resolved.map(t => t.relativePath).join(', ')}`;
             },
         }));
 

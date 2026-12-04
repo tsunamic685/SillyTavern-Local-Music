@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pickLocalFolder } from './folder-picker.mjs';
 import {
     DEFAULT_AUDIO_EXTENSIONS,
     browseDirectory,
@@ -80,6 +81,37 @@ export async function init(router) {
                 ok: false,
                 error: error?.message || 'Failed to scan folders',
             });
+        }
+    });
+
+    let pickerInFlight = false;
+
+    router.post('/pick-folder', async (req, res) => {
+        if (pickerInFlight) {
+            res.status(409).json({
+                ok: false,
+                busy: true,
+                error: 'Folder picker dialog is already open',
+            });
+            return;
+        }
+        pickerInFlight = true;
+        try {
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const initialPath = typeof body.path === 'string' && body.path.trim() ? body.path.trim() : undefined;
+            const result = await pickLocalFolder(initialPath);
+            if (!result.ok) {
+                res.status(result.unsupported ? 501 : 500).json(result);
+                return;
+            }
+            res.json(result);
+        } catch (error) {
+            res.status(500).json({
+                ok: false,
+                error: error?.message || 'Failed to open folder picker',
+            });
+        } finally {
+            pickerInFlight = false;
         }
     });
 

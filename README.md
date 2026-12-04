@@ -4,8 +4,9 @@ A SillyTavern extension + companion server plugin that lets an AI play local mus
 
 ## Features
 
-- **Local Folder Scanning**: Point the extension at one or more local folders (with optional recursive scanning and a built-in folder browser). Supports `.mp3`, `.flac`, `.m4a`, `.aac`, `.opus`, `.ogg`, `.oga`, `.wav`, `.webm`, and `.weba`.
-- **Automatic Prompt Injection**: Injects your available track filenames, currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with customizable template, depth, role, and track cap.
+- **Local Folder Scanning**: Point the extension at one or more local folders using your OS's native folder picker dialog (with an inline browser fallback for headless servers) or by pasting paths. Supports `.mp3`, `.flac`, `.m4a`, `.aac`, `.opus`, `.ogg`, `.oga`, `.wav`, `.webm`, and `.weba`.
+- **Automatic Prompt Injection**: Injects your available folders, track filenames, currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with customizable template, depth, role, track cap, and a token-saving **Folders only** mode.
+- **Whole-Folder & Playlist Playback**: The AI can queue a single track, a custom playlist, or an entire folder in one short tag (`[music folder="combat" loop="playlist" shuffle="true"]`) to save output tokens.
 - **Universal Inline Tags**: Works with every LLM backend/model (no native tool-calling required). Raw `[music ...]` tags are automatically hidden from chat display (configurable) without removing them from conversation history.
 - **Flexible Player Widget**: Defaults to a clean, collapsible, draggable **Docked Right** player widget so your chat stays clutter-free—or switch in settings to Docked Left, Bottom Right/Left, Inline in Chat, Both, or Extensions Panel Only. Supports play/pause, previous/next, seek bar, loop modes (`none`, `track`, `playlist`), shuffle, volume, and expandable playlist queues.
 - **Extensions Panel Console**: Full transport controls, track library browser with one-click auditioning, folder management, and live prompt preview in SillyTavern's Extensions drawer.
@@ -60,7 +61,7 @@ ln -s /path/to/SillyTavern-Local-Music/server-plugin /path/to/SillyTavern/plugin
      `Initializing plugin from .../plugins/local-music/index.mjs`
 2. In SillyTavern, open **Extensions → Local Music**.
 3. Confirm the status bar at the top shows a green dot (**Plugin connected**).
-4. Under **Music Folders**, either type/paste a folder path (for example `C:\Users\You\Music` or `~/Music`) and click **+ Add**, or click the **folder icon** to browse your computer and click **Use Folder**.
+4. Under **Music Folders**, either click the **folder icon** to choose a folder with your system's file picker, or type/paste a folder path (for example `C:\Users\You\Music` or `~/Music`) and click **+ Add**.
 5. Expand **Track Library** to verify your tracks were found and preview them with the Play button.
 
 ### Troubleshooting
@@ -75,7 +76,15 @@ Once at least one folder with audio files is added, the extension automatically 
   ```
   [music play="tavern_lute.mp3" loop="true"]
   ```
-- **Playlist** (separate filenames with `|`):
+- **Entire folder** (plays every track inside that folder — saves output tokens):
+  ```
+  [music folder="combat" loop="playlist" shuffle="true"]
+  ```
+- **Multiple folders**:
+  ```
+  [music folders="ambient | fantasy" loop="playlist" shuffle="true"]
+  ```
+- **Custom playlist** (separate filenames or folder names with `|`):
   ```
   [music playlist="rainy_night.mp3 | distant_thunder.ogg | hearth_fire.mp3" loop="playlist" shuffle="false"]
   ```

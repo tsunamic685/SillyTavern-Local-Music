@@ -37,16 +37,20 @@ You can control background music in SillyTavern by including a music tag in your
 
 Available commands:
 - Play a single track: [music play="filename" loop="true"]
-- Play a playlist (separate filenames with |): [music playlist="track1 | track2 | track3" loop="playlist" shuffle="false"]
+- Play all tracks in a folder (recommended for mood playlists to save tokens): [music folder="folder_name" loop="playlist" shuffle="true"]
+- Play a custom playlist (separate filenames or folder names with |): [music playlist="track1 | track2 | track3" loop="playlist" shuffle="false"]
 - Optional attributes: loop="true|false|track|playlist|none", shuffle="true|false", volume="0.1-1.0"
 - Stop or pause music: [music action="stop"] or [music action="pause"] or [music action="resume"]
 
 Guidelines:
-- Only use exact filenames from the Available Music list below; never invent filenames.
+- Only use exact filenames or folder names from the list below; never invent names.
+- Prefer [music folder="..."] when you want to play an entire mood/category folder instead of listing every track individually.
 - Only include a music tag when starting, changing, or stopping the music fits the scene or mood. Do not repeat the tag if the current track already fits.
 - Place the music tag on its own line at the end of your message.
 
 {{current}}
+
+{{folders}}
 
 Available Music:
 {{tracks}}`;

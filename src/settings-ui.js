@@ -5,7 +5,7 @@ import {
     PROMPT_POSITIONS,
     PROMPT_ROLES,
 } from './constants.js';
-import { browseServerDirectory } from './api.js';
+import { browseServerDirectory, pickServerFolder } from './api.js';
 import { formatDuration } from './player.js';
 
 /**
@@ -235,6 +235,7 @@ export function mountSettingsUI(controller) {
                             <select class="text_pole" id="lm_list_format">
                                 <option value="relative">Relative path (includes subfolders)</option>
                                 <option value="filename">Filename only</option>
+                                <option value="folders">Folders only (saves tokens)</option>
                             </select>
                         </div>
                         <div class="local-music-field-row">
@@ -242,7 +243,7 @@ export function mountSettingsUI(controller) {
                             <input type="number" class="text_pole" id="lm_max_tracks" min="0" max="5000" />
                         </div>
                         <div class="local-music-template-header">
-                            <label for="lm_prompt_template">Instruction template (<code>{{tracks}}</code>, <code>{{current}}</code>)</label>
+                            <label for="lm_prompt_template">Instruction template (<code>{{tracks}}</code>, <code>{{folders}}</code>, <code>{{current}}</code>)</label>
                             <button type="button" class="menu_button local-music-small-btn" id="lm_reset_template">Reset</button>
                         </div>
                         <textarea class="text_pole local-music-textarea" id="lm_prompt_template" rows="7"></textarea>
@@ -353,9 +354,28 @@ export function mountSettingsUI(controller) {
             addFolder($('lm_folder_input').value);
         }
     });
-    $('lm_browse_btn').addEventListener('click', () => {
+    $('lm_browse_btn').addEventListener('click', async () => {
+        const btn = $('lm_browse_btn');
+        if (btn.disabled) return;
         const currentInput = $('lm_folder_input').value.trim();
-        openBrowser(currentInput || browserCurrentPath || undefined);
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        try {
+            const res = await pickServerFolder(currentInput || browserCurrentPath || undefined);
+            if (res.ok) {
+                if (!res.cancelled && res.path) {
+                    $('lm_browser').hidden = true;
+                    await addFolder(res.path);
+                }
+            } else if (res.unsupported) {
+                // Fallback to inline directory browser when running headless/remotely
+                await openBrowser(currentInput || browserCurrentPath || undefined);
+            }
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-folder-open"></i>';
+        }
     });
     $('lm_browser_up').addEventListener('click', () => {
         if (browserParentPath) openBrowser(browserParentPath);
