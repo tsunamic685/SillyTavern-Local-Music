@@ -677,3 +677,183 @@
     opacity: 0.7;
     padding: 4px 2px;
 }
+
+/* ==========================================================================
+   Local Music — Floating / Docked Side Widget
+   ========================================================================== */
+
+.local-music-float[hidden],
+.local-music-btn[hidden] {
+    display: none !important;
+}
+
+.local-music-float {
+    position: fixed;
+    z-index: 25;
+    width: 268px;
+    max-width: calc(100vw - 24px);
+    border-radius: 11px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.18));
+    background: var(--SmartThemeBlurTintColor, rgba(18, 20, 28, 0.88));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--SmartThemeBodyColor, #eee);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    font-size: 0.88em;
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.local-music-float.is-playing {
+    border-color: var(--SmartThemeQuoteColor, #7da6ff);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(125, 166, 255, 0.22);
+}
+
+.local-music-float.is-dragging {
+    user-select: none;
+    opacity: 0.94;
+}
+
+.local-music-float.pos-right {
+    top: 64px;
+    right: 14px;
+}
+
+.local-music-float.pos-left {
+    top: 64px;
+    left: 14px;
+}
+
+.local-music-float.pos-bottom-right {
+    bottom: 64px;
+    right: 14px;
+}
+
+.local-music-float.pos-bottom-left {
+    bottom: 64px;
+    left: 14px;
+}
+
+.local-music-float-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.1));
+    cursor: grab;
+    user-select: none;
+}
+
+.local-music-float.is-dragging .local-music-float-header {
+    cursor: grabbing;
+}
+
+.local-music-float.is-collapsed .local-music-float-header {
+    border-bottom: none;
+}
+
+.local-music-float.is-collapsed .local-music-float-body {
+    display: none;
+}
+
+.local-music-float-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+}
+
+.local-music-float-brand > i {
+    color: var(--SmartThemeQuoteColor, #7da6ff);
+    flex-shrink: 0;
+}
+
+.local-music-float-heading {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.local-music-float-status {
+    flex-shrink: 0;
+}
+
+.local-music-float-win-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.local-music-btn-xs {
+    width: 24px;
+    height: 24px;
+    font-size: 0.78em;
+}
+
+.local-music-float-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+}
+
+.local-music-float-track-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.local-music-float-title {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.local-music-float-subtitle {
+    font-size: 0.8em;
+    opacity: 0.68;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.local-music-float-progress {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.local-music-float-transport {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+}
+
+.local-music-float-transport .local-music-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.local-music-float-volume {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.local-music-float-vol-slider {
+    flex: 1;
+    min-width: 0 !important;
+    width: auto !important;
+    height: 4px;
+    margin: 0;
+    accent-color: var(--SmartThemeQuoteColor, #7da6ff);
+    cursor: pointer;
+}
+

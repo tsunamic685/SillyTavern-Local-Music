@@ -7,7 +7,7 @@ A SillyTavern UI extension + companion server plugin that lets an AI play local 
 - **Local Folder Scanning**: Point the extension at one or more local folders (with optional recursive scanning and a built-in folder browser). Supports `.mp3`, `.ogg`, `.oga`, `.wav`, `.flac`, `.m4a`, `.aac`, `.opus`, `.webm`, and `.weba`.
 - **Automatic Prompt Injection**: Injects your available track filenames, currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with fully customizable template, depth, role, and track cap.
 - **Universal Inline Tags**: Works with every LLM backend/model (no native tool-calling required). Raw `[music ...]` tags are automatically hidden from chat display (configurable) without removing them from conversation history.
-- **Inline Chat Player**: Renders a sleek, interactive music player card directly inside chat messages that contain music cues—supporting play/pause, previous/next, seek bar, loop modes (`none`, `track`, `playlist`), shuffle, volume, and expandable playlist queues.
+- **Flexible Player Widget**: Defaults to a clean, collapsible, draggable **Docked Right** player widget so your chat stays clutter-free—or switch in settings to Docked Left, Bottom Right/Left, Inline in Chat, Both, or Extensions Panel Only. Supports play/pause, previous/next, seek bar, loop modes (`none`, `track`, `playlist`), shuffle, volume, and expandable playlist queues.
 - **Extensions Panel Console**: Full transport controls, track library browser with one-click auditioning, folder management, and live prompt preview in SillyTavern's Extensions drawer.
 - **Slash Commands**: `/music-play`, `/music-pause`, `/music-stop`, `/music-rescan`.
 

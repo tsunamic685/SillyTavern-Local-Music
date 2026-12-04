@@ -22,6 +22,16 @@ export const LOOP_MODES = {
     PLAYLIST: 'playlist',
 };
 
+export const PLAYER_PLACEMENTS = {
+    RIGHT: 'right',
+    LEFT: 'left',
+    BOTTOM_RIGHT: 'bottom-right',
+    BOTTOM_LEFT: 'bottom-left',
+    INLINE: 'inline',
+    BOTH: 'both',
+    PANEL_ONLY: 'panel-only',
+};
+
 export const DEFAULT_PROMPT_TEMPLATE = `[Local Music Player Instructions]
 You can control background music in SillyTavern by including a music tag in your response.
 
@@ -48,7 +58,9 @@ export const DEFAULT_SETTINGS = {
     autoPlay: true,
     autoPlayOnSwipe: true,
     hideRawTags: true,
-    showInlinePlayer: true,
+    playerPlacement: PLAYER_PLACEMENTS.RIGHT,
+    widgetCollapsed: false,
+    widgetPosition: null, // { x: number, y: number } when manually dragged
     stopOnChatChange: true,
     allowUserTags: true,
     volume: 0.75,
@@ -85,6 +97,12 @@ export function mergeSettings(saved) {
     merged.maxTracksInPrompt = Math.max(0, Math.floor(Number(merged.maxTracksInPrompt) || 0));
     if (typeof merged.promptTemplate !== 'string' || !merged.promptTemplate.trim()) {
         merged.promptTemplate = DEFAULT_PROMPT_TEMPLATE;
+    }
+    if (!Object.values(PLAYER_PLACEMENTS).includes(merged.playerPlacement)) {
+        merged.playerPlacement = DEFAULT_SETTINGS.playerPlacement;
+    }
+    if (merged.widgetPosition && (typeof merged.widgetPosition.x !== 'number' || typeof merged.widgetPosition.y !== 'number')) {
+        merged.widgetPosition = null;
     }
     return merged;
 }

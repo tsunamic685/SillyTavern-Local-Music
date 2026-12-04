@@ -95,6 +95,9 @@ test('browseDirectory returns subdirectories and direct audio count', () => {
         assert.ok(result.parentPath);
         assert.equal(getMimeType('.mp3'), 'audio/mpeg');
         assert.equal(getMimeType('.ogg'), 'audio/ogg');
+        assert.equal(getMimeType('.opus'), 'audio/ogg');
+        assert.equal(getMimeType('.flac'), 'audio/flac');
+        assert.equal(getMimeType('.m4a'), 'audio/mp4');
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

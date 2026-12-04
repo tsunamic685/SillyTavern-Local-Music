@@ -1,6 +1,7 @@
 import {
     DEFAULT_PROMPT_TEMPLATE,
     LOOP_MODES,
+    PLAYER_PLACEMENTS,
     PROMPT_POSITIONS,
     PROMPT_ROLES,
 } from './constants.js';
@@ -157,10 +158,18 @@ export function mountSettingsUI(controller) {
                             <input type="checkbox" id="lm_hide_tags" />
                             <span>Hide raw [music ...] tags from chat display</span>
                         </label>
-                        <label class="checkbox_label" for="lm_show_inline">
-                            <input type="checkbox" id="lm_show_inline" />
-                            <span>Show inline music player inside chat messages</span>
-                        </label>
+                        <div class="local-music-field-row">
+                            <label for="lm_player_placement">Player widget placement</label>
+                            <select class="text_pole" id="lm_player_placement">
+                                <option value="${PLAYER_PLACEMENTS.RIGHT}">Docked Right (keeps chat clear)</option>
+                                <option value="${PLAYER_PLACEMENTS.LEFT}">Docked Left</option>
+                                <option value="${PLAYER_PLACEMENTS.BOTTOM_RIGHT}">Bottom Right</option>
+                                <option value="${PLAYER_PLACEMENTS.BOTTOM_LEFT}">Bottom Left</option>
+                                <option value="${PLAYER_PLACEMENTS.INLINE}">Inline in Chat Messages</option>
+                                <option value="${PLAYER_PLACEMENTS.BOTH}">Docked Right + Inline in Chat</option>
+                                <option value="${PLAYER_PLACEMENTS.PANEL_ONLY}">Extensions Panel Only</option>
+                            </select>
+                        </div>
                         <label class="checkbox_label" for="lm_stop_chat_change">
                             <input type="checkbox" id="lm_stop_chat_change" />
                             <span>Stop music when switching chats</span>
@@ -367,7 +376,10 @@ export function mountSettingsUI(controller) {
     $('lm_autoplay').addEventListener('change', (e) => controller.updateSettings({ autoPlay: e.target.checked }));
     $('lm_autoplay_swipe').addEventListener('change', (e) => controller.updateSettings({ autoPlayOnSwipe: e.target.checked }));
     $('lm_hide_tags').addEventListener('change', (e) => controller.updateSettings({ hideRawTags: e.target.checked }, { rerenderChat: true }));
-    $('lm_show_inline').addEventListener('change', (e) => controller.updateSettings({ showInlinePlayer: e.target.checked }, { rerenderChat: true }));
+    $('lm_player_placement').addEventListener('change', (e) => controller.updateSettings({
+        playerPlacement: e.target.value,
+        widgetPosition: null,
+    }, { rerenderChat: true }));
     $('lm_stop_chat_change').addEventListener('change', (e) => controller.updateSettings({ stopOnChatChange: e.target.checked }));
     $('lm_allow_user_tags').addEventListener('change', (e) => controller.updateSettings({ allowUserTags: e.target.checked }, { rerenderChat: true }));
     $('lm_default_single_loop').addEventListener('change', (e) => controller.updateSettings({ defaultSingleLoop: e.target.value }));
@@ -620,7 +632,7 @@ export function mountSettingsUI(controller) {
         $('lm_autoplay').checked = s.autoPlay;
         $('lm_autoplay_swipe').checked = s.autoPlayOnSwipe;
         $('lm_hide_tags').checked = s.hideRawTags;
-        $('lm_show_inline').checked = s.showInlinePlayer;
+        $('lm_player_placement').value = s.playerPlacement;
         $('lm_stop_chat_change').checked = s.stopOnChatChange;
         $('lm_allow_user_tags').checked = s.allowUserTags;
         $('lm_default_single_loop').value = s.defaultSingleLoop;
