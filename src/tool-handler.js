@@ -83,13 +83,14 @@ export async function handleMusicToolCall({ args, settings, tracks, executeEntri
     await executeEntries([entry], null);
 
     const first = entry.resolved[0];
+    const effectiveCmd = entry.command;
     const parts = [
-        command.action === 'queue' ? `Queued ${entry.resolved.length} track(s)` : `Now playing "${first.relativePath}"`,
+        effectiveCmd.action === 'queue' ? `Queued ${entry.resolved.length} track(s)` : `Now playing "${first.relativePath}"`,
     ];
-    if (entry.resolved.length > 1 && command.action !== 'queue') {
-        parts.push(`(${entry.resolved.length} tracks in playlist, loop: ${command.loop}${command.shuffle ? ', shuffle: on' : ''})`);
-    } else if (command.action !== 'queue') {
-        parts.push(`(loop: ${command.loop})`);
+    if (entry.resolved.length > 1 && effectiveCmd.action !== 'queue') {
+        parts.push(`(${entry.resolved.length} tracks in playlist, loop: ${effectiveCmd.loop}${effectiveCmd.shuffle ? ', shuffle: on' : ''})`);
+    } else if (effectiveCmd.action !== 'queue') {
+        parts.push(`(loop: ${effectiveCmd.loop})`);
     }
     if (entry.unresolved.length > 0) {
         parts.push(`Unmatched: ${entry.unresolved.join(', ')}`);

@@ -68,8 +68,11 @@ export function mountFloatingWidget(controller) {
                 <button type="button" class="local-music-btn" id="lmf_next_btn" title="Next track">
                     <i class="fa-solid fa-forward-step"></i>
                 </button>
-                <button type="button" class="local-music-btn" id="lmf_stop_btn" title="Stop">
+                <button type="button" class="local-music-btn" id="lmf_stop_btn" title="Stop (rewind to start)">
                     <i class="fa-solid fa-stop"></i>
+                </button>
+                <button type="button" class="local-music-btn" id="lmf_clear_btn" title="Clear playlist & reset">
+                    <i class="fa-solid fa-trash-can"></i>
                 </button>
                 <button type="button" class="local-music-btn" id="lmf_loop_btn" title="Loop mode">
                     <i class="fa-solid fa-repeat"></i>
@@ -171,6 +174,13 @@ export function mountFloatingWidget(controller) {
     $('lmf_prev_btn').addEventListener('click', () => controller.player.prev());
     $('lmf_next_btn').addEventListener('click', () => controller.player.next());
     $('lmf_stop_btn').addEventListener('click', () => controller.player.stop({ fade: true }));
+    $('lmf_clear_btn').addEventListener('click', () => {
+        if (typeof controller.clearPlaylist === 'function') {
+            controller.clearPlaylist({ fade: true });
+        } else {
+            controller.player.clear({ fade: true });
+        }
+    });
     $('lmf_loop_btn').addEventListener('click', () => controller.player.cycleLoopMode());
     $('lmf_shuffle_btn').addEventListener('click', () => controller.player.toggleShuffle());
 
@@ -333,9 +343,11 @@ export function mountFloatingWidget(controller) {
         }
 
         $('lmf_play_btn').innerHTML = `<i class="fa-solid ${state.isPlaying ? 'fa-pause' : 'fa-play'}"></i>`;
+        $('lmf_play_btn').disabled = !hasTrack;
         $('lmf_prev_btn').disabled = state.queue.length <= 1;
         $('lmf_next_btn').disabled = state.queue.length <= 1;
         $('lmf_stop_btn').disabled = !hasTrack;
+        $('lmf_clear_btn').disabled = state.queue.length === 0;
 
         const loopBtn = $('lmf_loop_btn');
         loopBtn.classList.toggle('is-toggled', state.loopMode !== LOOP_MODES.NONE);

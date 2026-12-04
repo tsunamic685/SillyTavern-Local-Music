@@ -21,6 +21,11 @@ import { mountFloatingWidget } from './src/floating-widget.js';
 import { mountSettingsUI } from './src/settings-ui.js';
 import { getToolCallingSupport, syncFunctionToolRegistration } from './src/tool-handler.js';
 import { createSeparateDjRunner } from './src/separate-dj.js';
+import {
+    persistChatPlaybackState,
+    readChatPlayback,
+    resolvePlaybackSnapshot,
+} from './src/playback-state.js';
 
 const getContext = () => globalThis.SillyTavern.getContext();
 
@@ -41,9 +46,86 @@ let separateDjStatus = { busy: false, message: '', isError: false };
 const pendingAutoPlayIds = new Set();
 const pendingDjIds = new Set();
 
+let activeChatId = null;
+let hasScannedOnce = false;
+let pendingRestoreAfterScan = false;
+let suppressPlaybackSaveDepth = 0;
+let lastTimeSaveAt = 0;
+
+async function withSaveSuppressed(fn) {
+    suppressPlaybackSaveDepth++;
+    try {
+        return await fn();
+    } finally {
+        suppressPlaybackSaveDepth = Math.max(0, suppressPlaybackSaveDepth - 1);
+    }
+}
+
+const TIME_SAVE_THROTTLE_MS = 3000;
+
 function shouldShowInlineWidgets() {
     return settings.playerPlacement === PLAYER_PLACEMENTS.INLINE
         || settings.playerPlacement === PLAYER_PLACEMENTS.BOTH;
+}
+
+function getActiveChatIdSafe() {
+    const ctx = getContext();
+    try {
+        const id = typeof ctx.getCurrentChatId === 'function' ? ctx.getCurrentChatId() : ctx.chatId;
+        return id ? String(id) : null;
+    } catch {
+        return null;
+    }
+}
+
+function persistChatPlayback({ immediate = false, clear = false } = {}) {
+    const saved = persistChatPlaybackState({
+        player,
+        settings,
+        ctx: getContext(),
+        currentChatId: getActiveChatIdSafe(),
+        activeChatId,
+        suppressed: suppressPlaybackSaveDepth > 0,
+        pendingRestore: pendingRestoreAfterScan,
+        immediate,
+        clear,
+    });
+    if (saved) {
+        lastTimeSaveAt = Date.now();
+    }
+}
+
+async function clearPlaylist({ fade = true } = {}) {
+    if (!player) return;
+    const completed = await withSaveSuppressed(() => player.clear({ fade }));
+    if (completed === false) return;
+    pendingRestoreAfterScan = false;
+    persistChatPlayback({ immediate: true, clear: true });
+}
+
+async function restoreChatPlaybackIfSaved() {
+    const ctx = getContext();
+    const currentChatId = getActiveChatIdSafe();
+    activeChatId = currentChatId;
+    pendingRestoreAfterScan = false;
+
+    if (!settings.enabled || !settings.rememberChatPlayback || !currentChatId) {
+        return false;
+    }
+
+    const saved = readChatPlayback(ctx.chatMetadata);
+    if (!saved) return false;
+
+    if (!hasScannedOnce) {
+        pendingRestoreAfterScan = true;
+        return false;
+    }
+
+    const resolved = resolvePlaybackSnapshot(saved, libraryState.tracks);
+    if (!resolved) return false;
+
+    await withSaveSuppressed(() => player.restoreSnapshot(resolved));
+    return true;
 }
 
 function loadSettings() {
@@ -256,19 +338,29 @@ async function rescanLibrary() {
             tracks: [],
             lastScannedAt: null,
         };
-    } else {
-        libraryState = {
-            connected: true,
-            error: null,
-            folders: scanRes.folders,
-            tracks: scanRes.tracks,
-            lastScannedAt: scanRes.lastScannedAt,
-        };
+        updatePromptInjection();
+        settingsUi?.sync();
+        renderAllVisibleChatWidgets();
+        return;
     }
 
+    libraryState = {
+        connected: true,
+        error: null,
+        folders: scanRes.folders,
+        tracks: scanRes.tracks,
+        lastScannedAt: scanRes.lastScannedAt,
+    };
+
+    hasScannedOnce = true;
     updatePromptInjection();
     settingsUi?.sync();
     renderAllVisibleChatWidgets();
+
+    if (pendingRestoreAfterScan && player && player.queue.length === 0) {
+        pendingRestoreAfterScan = false;
+        await restoreChatPlaybackIfSaved();
+    }
 }
 
 async function updateSettings(patch, { rescan = false, rerenderChat = false } = {}) {
@@ -282,7 +374,7 @@ async function updateSettings(patch, { rescan = false, rerenderChat = false } = 
     if (!settings.enabled) {
         separateDj?.cancel();
         if (player) {
-            await player.stop({ fade: false });
+            await withSaveSuppressed(() => player.clear({ fade: false }));
         }
     }
 
@@ -377,10 +469,19 @@ function registerSlashCommands() {
 
         SlashCommandParser.addCommandObject(SlashCommand.fromProps({
             name: 'music-stop',
-            helpString: 'Stop Local Music playback.',
+            helpString: 'Stop Local Music playback (keeps queue loaded).',
             callback: async () => {
                 await player.stop({ fade: true });
                 return 'Stopped music playback.';
+            },
+        }));
+
+        SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+            name: 'music-clear',
+            helpString: 'Stop playback, clear the playlist queue, and clear saved playback for this chat.',
+            callback: async () => {
+                await clearPlaylist({ fade: true });
+                return 'Cleared music playlist.';
             },
         }));
 
@@ -475,9 +576,13 @@ function registerEvents() {
         pendingAutoPlayIds.clear();
         pendingDjIds.clear();
         separateDj?.cancel();
-        if (settings.stopOnChatChange && player) {
-            await player.stop({ fade: false });
-        }
+
+        await withSaveSuppressed(async () => {
+            const restored = await restoreChatPlaybackIfSaved();
+            if (!restored && settings.stopOnChatChange && player) {
+                await player.clear({ fade: false });
+            }
+        });
         setTimeout(() => renderAllVisibleChatWidgets(), 0);
     });
 
@@ -510,12 +615,32 @@ async function init() {
         floatingWidget?.sync();
         settingsUi?.syncPlayer();
         updatePromptInjection();
+        persistChatPlayback();
     });
 
     player.addEventListener('timeupdate', () => {
         syncAllInlineWidgets();
         floatingWidget?.syncTime();
         settingsUi?.syncTime();
+        if (Date.now() - lastTimeSaveAt >= TIME_SAVE_THROTTLE_MS) {
+            persistChatPlayback();
+        }
+    });
+
+    player.addEventListener('seek', () => {
+        persistChatPlayback();
+    });
+
+    const flushPlaybackOnLeave = () => {
+        if (player && player.queue.length > 0) {
+            persistChatPlayback({ immediate: true });
+        }
+    };
+    window.addEventListener('pagehide', flushPlaybackOnLeave);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+            flushPlaybackOnLeave();
+        }
     });
 
     registerMessageFormatterHook();
@@ -538,6 +663,7 @@ async function init() {
     floatingWidget = mountFloatingWidget({
         getSettings: () => settings,
         updateSettings,
+        clearPlaylist,
         player,
     });
 
@@ -545,6 +671,7 @@ async function init() {
         getSettings: () => settings,
         updateSettings,
         rescan: rescanLibrary,
+        clearPlaylist,
         getLibraryState: () => libraryState,
         getPromptPreview,
         getToolCallingSupport: () => getToolCallingSupport(getContext()),
@@ -553,9 +680,13 @@ async function init() {
         player,
     });
 
+    activeChatId = getActiveChatIdSafe();
     await rescanLibrary();
     if (settings.enabled && settings.hideRawTags) {
         renderAllVisibleChatWidgets({ rerenderText: true });
+    }
+    if (player.queue.length === 0) {
+        await restoreChatPlaybackIfSaved();
     }
 }
 
