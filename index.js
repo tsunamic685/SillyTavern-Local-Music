@@ -1,5 +1,6 @@
 import {
     MODULE_NAME,
+    PLAYER_PLACEMENTS,
     PROMPT_KEY,
     PROMPT_POSITIONS,
     mergeSettings,
@@ -14,6 +15,7 @@ import { buildExtensionPrompt } from './src/prompt-builder.js';
 import { checkPluginHealth, scanMusicFolders } from './src/api.js';
 import { LocalMusicPlayer } from './src/player.js';
 import { renderMessageWidgets, syncAllInlineWidgets } from './src/inline-widget.js';
+import { mountFloatingWidget } from './src/floating-widget.js';
 import { mountSettingsUI } from './src/settings-ui.js';
 
 const getContext = () => globalThis.SillyTavern.getContext();
@@ -29,7 +31,13 @@ let libraryState = {
 
 let player = null;
 let settingsUi = null;
+let floatingWidget = null;
 const pendingAutoPlayIds = new Set();
+
+function shouldShowInlineWidgets() {
+    return settings.playerPlacement === PLAYER_PLACEMENTS.INLINE
+        || settings.playerPlacement === PLAYER_PLACEMENTS.BOTH;
+}
 
 function loadSettings() {
     const ctx = getContext();
@@ -168,7 +176,7 @@ async function processRenderedMessage(messageId, { allowAutoPlay = false } = {})
     renderMessageWidgets({
         messageId: id,
         parsedCommands: entries,
-        enabled: settings.showInlinePlayer && entries.length > 0,
+        enabled: shouldShowInlineWidgets() && entries.length > 0,
         player,
         onVolumePersist: persistVolume,
     });
@@ -258,6 +266,8 @@ async function updateSettings(patch, { rescan = false, rerenderChat = false } = 
         updatePromptInjection();
         settingsUi?.sync();
     }
+
+    floatingWidget?.sync();
 
     if (rerenderChat) {
         renderAllVisibleChatWidgets({ rerenderText: true });
@@ -430,18 +440,26 @@ async function init() {
 
     player.addEventListener('statechange', () => {
         syncAllInlineWidgets();
+        floatingWidget?.sync();
         settingsUi?.syncPlayer();
         updatePromptInjection();
     });
 
     player.addEventListener('timeupdate', () => {
         syncAllInlineWidgets();
+        floatingWidget?.syncTime();
         settingsUi?.syncTime();
     });
 
     registerMessageFormatterHook();
     registerEvents();
     registerSlashCommands();
+
+    floatingWidget = mountFloatingWidget({
+        getSettings: () => settings,
+        updateSettings,
+        player,
+    });
 
     settingsUi = mountSettingsUI({
         getSettings: () => settings,

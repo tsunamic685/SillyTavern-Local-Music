@@ -24,7 +24,7 @@ export const MIME_TYPES = {
     '.flac': 'audio/flac',
     '.m4a': 'audio/mp4',
     '.aac': 'audio/aac',
-    '.opus': 'audio/opus',
+    '.opus': 'audio/ogg',
     '.webm': 'audio/webm',
     '.weba': 'audio/webm',
 };
