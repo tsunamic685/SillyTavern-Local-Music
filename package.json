@@ -1,0 +1,10 @@
+{
+    "name": "sillytavern-local-music",
+    "version": "1.0.0",
+    "description": "SillyTavern extension and server plugin allowing the AI to play local music tracks and playlists inside SillyTavern.",
+    "type": "module",
+    "scripts": {
+        "test": "node --test tests/*.test.mjs"
+    },
+    "license": "MIT"
+}
