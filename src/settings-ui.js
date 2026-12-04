@@ -32,7 +32,7 @@ export function mountSettingsUI(controller) {
 
     const root = document.createElement('div');
     root.id = 'local_music_settings';
-    root.className = 'extension_container local-music-settings';
+    root.className = 'local-music-settings';
     root.innerHTML = `
         <div class="inline-drawer">
             <div class="inline-drawer-toggle inline-drawer-header">
@@ -261,6 +261,36 @@ export function mountSettingsUI(controller) {
     mountTarget.appendChild(root);
 
     const $ = (id) => root.querySelector(`#${id}`);
+    const drawerEl = root.querySelector('.inline-drawer');
+    const drawerContentEl = root.querySelector('.inline-drawer-content');
+    let drawerClearTimer = null;
+
+    // Prevent SillyTavern's jQuery slideToggle from leaving a stale fixed height
+    // that would cause expanded settings or <details> sections to overlap extensions below.
+    function clearStaleDrawerHeight() {
+        if (!drawerContentEl) return;
+        const isOpen = drawerContentEl.style.display !== 'none'
+            && window.getComputedStyle(drawerContentEl).display !== 'none';
+        if (isOpen) {
+            drawerContentEl.style.height = '';
+            drawerContentEl.style.maxHeight = '';
+            drawerContentEl.style.overflow = '';
+        }
+    }
+
+    if (drawerEl) {
+        drawerEl.addEventListener('inline-drawer-toggle', () => {
+            if (drawerClearTimer) clearTimeout(drawerClearTimer);
+            drawerClearTimer = setTimeout(() => {
+                drawerClearTimer = null;
+                clearStaleDrawerHeight();
+            }, 460);
+        });
+    }
+
+    root.addEventListener('toggle', () => {
+        clearStaleDrawerHeight();
+    }, true);
 
     // Folder browser state
     let browserCurrentPath = '';
@@ -674,6 +704,7 @@ export function mountSettingsUI(controller) {
         renderTrackLibrary();
         syncPlayerControls();
         syncPromptPreview();
+        clearStaleDrawerHeight();
     }
 
     return {

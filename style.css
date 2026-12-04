@@ -317,11 +317,23 @@
    Local Music — Extensions Settings Panel
    ========================================================================== */
 
+.local-music-settings {
+    display: block;
+    width: 100%;
+    flex: 0 0 auto;
+    position: relative;
+}
+
+.local-music-settings .inline-drawer {
+    display: block;
+    width: 100%;
+}
+
 .local-music-drawer-inner {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding-top: 6px;
+    padding: 6px 2px 12px 2px;
 }
 
 .local-music-status-bar {
@@ -579,6 +591,7 @@
     border-radius: 6px;
     padding: 6px 8px;
     background: rgba(0, 0, 0, 0.12);
+    overflow: hidden;
 }
 
 .local-music-details > summary {
@@ -637,7 +650,8 @@
 
 .local-music-field-row > select,
 .local-music-field-row > input {
-    width: 150px;
+    width: 170px;
+    max-width: 55%;
     margin: 0;
 }
 
