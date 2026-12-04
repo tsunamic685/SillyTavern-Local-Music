@@ -39,6 +39,7 @@ export function mountSettingsUI(controller) {
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
+                <div class="local-music-drawer-inner">
                 <div class="local-music-status-bar" id="lm_status_bar">
                     <span class="local-music-status-dot" id="lm_status_dot"></span>
                     <span class="local-music-status-text" id="lm_status_text">Checking server plugin...</span>
@@ -242,6 +243,7 @@ export function mountSettingsUI(controller) {
                         </details>
                     </div>
                 </details>
+                </div>
             </div>
         </div>
     `;
