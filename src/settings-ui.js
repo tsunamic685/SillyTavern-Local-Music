@@ -721,9 +721,9 @@ export function mountSettingsUI(controller) {
     function syncTime() {
         const state = controller.player.getState();
         $('lm_cur_time').textContent = formatDuration(state.currentTime);
-        $('lm_tot_time').textContent = formatDuration(state.duration);
+        $('lm_tot_time').textContent = state.currentTrack ? formatDuration(state.duration) : '0:00';
         const seek = $('lm_seek');
-        if (state.duration > 0) {
+        if (state.currentTrack && state.duration > 0) {
             seek.disabled = false;
             seek.value = String(Math.round((state.currentTime / state.duration) * 1000));
         } else {

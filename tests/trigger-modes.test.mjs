@@ -56,6 +56,15 @@ test('handleMusicToolCall executes resolved folder playback and reports unmatche
     });
     assert.ok(missingMsg.includes('Could not find'));
     assert.equal(formatToolCallMessage({ action: 'play', folder: 'ambient' }), 'Playing music folder "ambient"...');
+
+    // Bare folder name passed via `track` upgrades loop to playlist and reports upgraded loop mode
+    const upgradedMsg = await handleMusicToolCall({
+        args: { action: 'play', track: 'ambient' },
+        settings: mergeSettings(),
+        tracks: TRACKS,
+        executeEntries,
+    });
+    assert.ok(upgradedMsg.includes('loop: playlist'));
 });
 
 test('syncFunctionToolRegistration registers in tool_call mode and unregisters in inline/separate modes', () => {
