@@ -11,6 +11,7 @@ import {
     resolveCommandTracks,
     resolveTrackOrFolder,
     stripMusicTags,
+    stripTagsFromChatMessages,
 } from './src/parser.js';
 import { buildExtensionPrompt, buildPromptPreview } from './src/prompt-builder.js';
 import { checkPluginHealth, scanMusicFolders } from './src/api.js';
@@ -320,6 +321,13 @@ function registerMessageFormatterHook() {
     );
 }
 
+function registerGenerateInterceptor() {
+    globalThis.localMusicGenerateInterceptor = async (chat) => {
+        if (!settings.enabled || !settings.stripTagsFromPrompt) return;
+        stripTagsFromChatMessages(chat, { includeUser: settings.allowUserTags });
+    };
+}
+
 function registerSlashCommands() {
     const ctx = getContext();
     const { SlashCommandParser, SlashCommand, SlashCommandArgument, ARGUMENT_TYPE } = ctx;
@@ -507,6 +515,7 @@ async function init() {
     });
 
     registerMessageFormatterHook();
+    registerGenerateInterceptor();
     registerEvents();
     registerSlashCommands();
 

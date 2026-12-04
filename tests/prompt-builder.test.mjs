@@ -16,10 +16,14 @@ test('returns empty string when disabled, prompt injection off, or no tracks', (
     assert.equal(buildExtensionPrompt({ settings: mergeSettings(), tracks: [] }), '');
 });
 
-test('injects relative paths and current playback status by default', () => {
+test('uses grouped-by-folder format by default and injects current playback status', () => {
+    const albumTracks = [
+        ...TRACKS,
+        { id: '4', fileName: 'thunder.ogg', relativePath: 'ambient/thunder.ogg', displayName: 'thunder' },
+    ];
     const prompt = buildExtensionPrompt({
         settings: mergeSettings(),
-        tracks: TRACKS,
+        tracks: albumTracks,
         playbackState: {
             isPlaying: true,
             currentTrack: TRACKS[0],
@@ -29,8 +33,15 @@ test('injects relative paths and current playback status by default', () => {
             shuffle: false,
         },
     });
-    assert.ok(prompt.includes('- fantasy/tavern.mp3'));
-    assert.ok(prompt.includes('- ambient/rain.ogg'));
+    // Folder name mentioned once as header, bare filenames listed beneath
+    assert.ok(prompt.includes('[ambient] (2 tracks):'));
+    assert.ok(prompt.includes('- rain.ogg'));
+    assert.ok(prompt.includes('- thunder.ogg'));
+    assert.ok(prompt.includes('[fantasy] (1 track):'));
+    assert.ok(prompt.includes('- tavern.mp3'));
+    // Avoids repeating relative path prefixes on each track and avoids duplicate Available Folders block
+    assert.ok(!prompt.includes('- ambient/rain.ogg'));
+    assert.ok(!prompt.includes('Available Folders'));
     assert.ok(prompt.includes('Playing "fantasy/tavern.mp3"'));
     assert.ok(prompt.includes('(track 1/2 in playlist)'));
     assert.ok(prompt.includes('[loop: playlist]'));
@@ -54,7 +65,8 @@ test('appends track list if custom template omits {{tracks}}', () => {
     });
     const prompt = buildExtensionPrompt({ settings, tracks: TRACKS });
     assert.ok(prompt.includes('Available Music:'));
-    assert.ok(prompt.includes('- combat/boss.flac'));
+    assert.ok(prompt.includes('[combat] (1 track):'));
+    assert.ok(prompt.includes('- boss.flac'));
     assert.ok(!prompt.includes('Current music status'));
 });
 
@@ -63,11 +75,15 @@ test('formatCurrentPlayback handles idle state', () => {
     assert.equal(DEFAULT_SETTINGS.injectPrompt, true);
 });
 
-test('includes Available Folders in default prompt and supports folders-only mode', () => {
-    const defaultPrompt = buildExtensionPrompt({ settings: mergeSettings(), tracks: TRACKS });
-    assert.ok(defaultPrompt.includes('Available Folders'));
-    assert.ok(defaultPrompt.includes('- ambient/ (1 track)'));
-    assert.ok(defaultPrompt.includes('[music folder='));
+test('includes Available Folders in relative mode and supports folders-only mode', () => {
+    const relativePrompt = buildExtensionPrompt({
+        settings: mergeSettings({ listFormat: 'relative' }),
+        tracks: TRACKS,
+    });
+    assert.ok(relativePrompt.includes('Available Folders'));
+    assert.ok(relativePrompt.includes('- ambient/ (1 track)'));
+    assert.ok(relativePrompt.includes('- fantasy/tavern.mp3'));
+    assert.ok(relativePrompt.includes('[music folder='));
 
     const foldersOnlyPrompt = buildExtensionPrompt({
         settings: mergeSettings({ listFormat: 'folders' }),

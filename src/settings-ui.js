@@ -159,6 +159,10 @@ export function mountSettingsUI(controller) {
                             <input type="checkbox" id="lm_hide_tags" />
                             <span>Hide raw [music ...] tags from chat display</span>
                         </label>
+                        <label class="checkbox_label" for="lm_strip_tags_prompt">
+                            <input type="checkbox" id="lm_strip_tags_prompt" />
+                            <span>Strip [music ...] tags from chat history sent to AI</span>
+                        </label>
                         <div class="local-music-field-row">
                             <label for="lm_player_placement">Player widget placement</label>
                             <select class="text_pole" id="lm_player_placement">
@@ -261,6 +265,7 @@ export function mountSettingsUI(controller) {
                         <div class="local-music-field-row">
                             <label for="lm_list_format">Track names sent to AI</label>
                             <select class="text_pole" id="lm_list_format">
+                                <option value="grouped">Grouped by folder (recommended)</option>
                                 <option value="relative">Relative path (includes subfolders)</option>
                                 <option value="filename">Filename only</option>
                                 <option value="folders">Folders only (saves tokens)</option>
@@ -466,6 +471,7 @@ export function mountSettingsUI(controller) {
     $('lm_autoplay').addEventListener('change', (e) => controller.updateSettings({ autoPlay: e.target.checked }));
     $('lm_autoplay_swipe').addEventListener('change', (e) => controller.updateSettings({ autoPlayOnSwipe: e.target.checked }));
     $('lm_hide_tags').addEventListener('change', (e) => controller.updateSettings({ hideRawTags: e.target.checked }, { rerenderChat: true }));
+    $('lm_strip_tags_prompt').addEventListener('change', (e) => controller.updateSettings({ stripTagsFromPrompt: e.target.checked }));
     $('lm_player_placement').addEventListener('change', (e) => controller.updateSettings({
         playerPlacement: e.target.value,
         widgetPosition: null,
@@ -785,6 +791,7 @@ export function mountSettingsUI(controller) {
         $('lm_autoplay').checked = s.autoPlay;
         $('lm_autoplay_swipe').checked = s.autoPlayOnSwipe;
         $('lm_hide_tags').checked = s.hideRawTags;
+        $('lm_strip_tags_prompt').checked = s.stripTagsFromPrompt;
         $('lm_player_placement').value = s.playerPlacement;
         $('lm_stop_chat_change').checked = s.stopOnChatChange;
         $('lm_allow_user_tags').checked = s.allowUserTags;

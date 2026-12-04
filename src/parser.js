@@ -351,6 +351,30 @@ export function stripMusicTags(text) {
 }
 
 /**
+ * Strip music command tags from a cloned chat message array before prompt assembly
+ * (used by SillyTavern's `generate_interceptor` so past `[music ...]` tags don't
+ * accumulate tokens in outgoing LLM context while leaving saved chat history intact).
+ *
+ * @param {Array<{ mes?: string, is_system?: boolean, is_user?: boolean }>} chatMessages
+ * @param {{ includeUser?: boolean }} [options]
+ * @returns {number} Number of messages modified
+ */
+export function stripTagsFromChatMessages(chatMessages, { includeUser = true } = {}) {
+    if (!Array.isArray(chatMessages)) return 0;
+    let modified = 0;
+    for (const msg of chatMessages) {
+        if (!msg || typeof msg.mes !== 'string' || msg.is_system) continue;
+        if (msg.is_user && !includeUser) continue;
+        const cleaned = stripMusicTags(msg.mes);
+        if (cleaned !== msg.mes) {
+            msg.mes = cleaned;
+            modified++;
+        }
+    }
+    return modified;
+}
+
+/**
  * Tidy whitespace left behind when removing a standalone tag line.
  * @param {string} text
  * @returns {string}
