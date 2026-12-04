@@ -110,6 +110,7 @@ export const DEFAULT_SETTINGS = {
     widgetCollapsed: false,
     widgetPosition: null, // { x: number, y: number } when manually dragged
     stopOnChatChange: true,
+    rememberChatPlayback: true,
     allowUserTags: true,
     volume: 0.75,
     muted: false,

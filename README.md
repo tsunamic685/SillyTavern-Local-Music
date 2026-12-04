@@ -11,9 +11,9 @@ A SillyTavern extension + companion server plugin that lets an AI play local mus
   - **Function / Tool Call** — registers a native SillyTavern `LocalMusicControl` tool for tool-capable Chat Completion models so music cues never appear in prose.
   - **Separate AI response** — keeps your main chat prompt and replies completely clean by running a quiet background AI call after each reply (or on demand via **Pick Music Now** / `/music-auto`).
 - **Whole-Folder & Playlist Playback**: The AI can queue a single track, a custom playlist, or an entire folder in one short tag (`[music folder="combat" loop="playlist" shuffle="true"]`) to save output tokens.
-- **Flexible Player Widget**: Defaults to a clean, collapsible, draggable **Docked Right** player widget so your chat stays clutter-free—or switch in settings to Docked Left, Bottom Right/Left, Inline in Chat, Both, or Extensions Panel Only. Supports play/pause, previous/next, seek bar, loop modes (`none`, `track`, `playlist`), shuffle, volume, and expandable playlist queues.
-- **Extensions Panel Console**: Full transport controls, track library browser with one-click auditioning, folder management, and live prompt preview in SillyTavern's Extensions drawer.
-- **Slash Commands**: `/music-play`, `/music-pause`, `/music-stop`, `/music-rescan`, `/music-auto`.
+- **Flexible Player Widget & Per-Chat Persistence**: Defaults to a clean, collapsible, draggable **Docked Right** player widget (or Docked Left, Bottom Right/Left, Inline in Chat, Both, or Extensions Panel Only) with play/pause, previous/next, stop, **clear playlist**, seek bar, loop modes (`none`, `track`, `playlist`), shuffle, volume, expandable playlist queues, and optional per-chat playback save/restore so returning to a chat picks up where you left off.
+- **Extensions Panel Console**: Full transport controls, clear playlist button, track library browser with one-click auditioning, folder management, and live prompt preview in SillyTavern's Extensions drawer.
+- **Slash Commands**: `/music-play`, `/music-pause`, `/music-stop`, `/music-clear`, `/music-rescan`, `/music-auto`.
 
 ## Installation
 
