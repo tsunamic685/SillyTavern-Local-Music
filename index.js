@@ -11,6 +11,7 @@ import {
     resolveCommandTracks,
     resolveTrackOrFolder,
     stripMusicTags,
+    stripTagsFromChatMessages,
 } from './src/parser.js';
 import { buildExtensionPrompt, buildPromptPreview } from './src/prompt-builder.js';
 import { checkPluginHealth, scanMusicFolders } from './src/api.js';
@@ -320,6 +321,17 @@ function registerMessageFormatterHook() {
     );
 }
 
+function registerGenerateInterceptor() {
+    globalThis.localMusicGenerateInterceptor = async (chat, _contextSize, _abort, type) => {
+        if (!settings.enabled || !settings.stripTagsFromPrompt) return;
+        // On Continue, leave the last message intact so its prefill and saved text keep any tag
+        stripTagsFromChatMessages(chat, {
+            includeUser: settings.allowUserTags,
+            skipLast: type === 'continue',
+        });
+    };
+}
+
 function registerSlashCommands() {
     const ctx = getContext();
     const { SlashCommandParser, SlashCommand, SlashCommandArgument, ARGUMENT_TYPE } = ctx;
@@ -507,6 +519,7 @@ async function init() {
     });
 
     registerMessageFormatterHook();
+    registerGenerateInterceptor();
     registerEvents();
     registerSlashCommands();
 

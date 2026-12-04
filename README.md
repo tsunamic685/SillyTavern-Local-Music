@@ -5,9 +5,9 @@ A SillyTavern extension + companion server plugin that lets an AI play local mus
 ## Features
 
 - **Local Folder Scanning**: Point the extension at one or more local folders using your OS's native folder picker dialog (with an inline browser fallback for headless servers) or by pasting paths. Supports `.mp3`, `.flac`, `.m4a`, `.aac`, `.opus`, `.ogg`, `.oga`, `.wav`, `.webm`, and `.weba`.
-- **Automatic Prompt Injection**: Injects your available folders, track filenames, currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with customizable template, depth, role, track cap, and a token-saving **Folders only** mode.
+- **Automatic Prompt Injection**: Injects your music library (grouped by folder/album header once to save tokens, or relative paths / filenames / folders-only), currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with customizable templates, depth, role, and track cap.
 - **Three AI Trigger Modes**:
-  - **Inline tag (same message)** *(default)* — works with every LLM backend/model with zero extra requests; raw `[music ...]` tags are automatically hidden from chat display (configurable) while kept in history.
+  - **Inline tag (same message)** *(default)* — works with every LLM backend/model with zero extra requests; raw `[music ...]` tags are hidden from display and stripped from outgoing chat history sent to the AI (both configurable) while staying preserved in saved messages for replay.
   - **Function / Tool Call** — registers a native SillyTavern `LocalMusicControl` tool for tool-capable Chat Completion models so music cues never appear in prose.
   - **Separate AI response** — keeps your main chat prompt and replies completely clean by running a quiet background AI call after each reply (or on demand via **Pick Music Now** / `/music-auto`).
 - **Whole-Folder & Playlist Playback**: The AI can queue a single track, a custom playlist, or an entire folder in one short tag (`[music folder="combat" loop="playlist" shuffle="true"]`) to save output tokens.
