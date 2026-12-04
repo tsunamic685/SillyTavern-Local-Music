@@ -1,5 +1,19 @@
+import { DEFAULT_SETTINGS } from './constants.js';
 import { parseMusicCommands, resolveCommandTracks } from './parser.js';
 import { buildSeparateResponsePrompt } from './prompt-builder.js';
+
+/**
+ * Strip reasoning blocks (`<think>...</think>`, `<thought>...</thought>`, `<reasoning>...</reasoning>`)
+ * including any truncated unclosed trailing reasoning block, so thinking text cannot trigger music tags.
+ * @param {string} text
+ * @returns {string}
+ */
+function stripReasoningBlocks(text) {
+    return String(text || '')
+        .replace(/<(think|thought|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+        .replace(/<(think|thought|reasoning)\b[^>]*>[\s\S]*$/gi, '')
+        .trim();
+}
 
 /**
  * Create a coordinator for separate background AI music-selection requests.
@@ -51,10 +65,15 @@ export function createSeparateDjRunner(controller) {
                 recentMessages: ctx.chat || [],
             });
 
+            const maxTokens = Number(settings.separateMaxTokens);
+            const responseLength = maxTokens === 0
+                ? null
+                : (Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : DEFAULT_SETTINGS.separateMaxTokens);
+
             const rawReply = await ctx.generateRaw({
                 prompt: userPrompt,
                 systemPrompt,
-                responseLength: settings.separateMaxTokens || 120,
+                responseLength,
                 trimNames: true,
             });
 
@@ -63,7 +82,7 @@ export function createSeparateDjRunner(controller) {
                 return { ok: true, skipped: true, summary: 'Superseded by newer message.' };
             }
 
-            const replyText = String(rawReply || '').trim();
+            const replyText = stripReasoningBlocks(rawReply);
             if (!replyText || /^none\b/i.test(replyText)) {
                 controller.onStatus?.({ busy: false, message: 'AI DJ kept current music.' });
                 return { ok: true, action: 'none', summary: 'Kept current music unchanged.' };

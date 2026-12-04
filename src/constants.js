@@ -120,7 +120,7 @@ export const DEFAULT_SETTINGS = {
     injectPrompt: true,
     triggerMode: TRIGGER_MODES.INLINE,
     separateContextMessages: 4,
-    separateMaxTokens: 120,
+    separateMaxTokens: 4096,
     promptPosition: PROMPT_POSITIONS.IN_CHAT,
     promptDepth: 1,
     promptRole: PROMPT_ROLES.SYSTEM,
@@ -162,7 +162,18 @@ export function mergeSettings(saved) {
         merged.triggerMode = DEFAULT_SETTINGS.triggerMode;
     }
     merged.separateContextMessages = clampNumber(Math.floor(Number(merged.separateContextMessages) || 4), 1, 20, 4);
-    merged.separateMaxTokens = clampNumber(Math.floor(Number(merged.separateMaxTokens) || 120), 32, 512, 120);
+    const rawSeparateMaxTokens = merged.separateMaxTokens;
+    if (rawSeparateMaxTokens === 0 || rawSeparateMaxTokens === '0') {
+        merged.separateMaxTokens = 0;
+    } else {
+        const parsedMaxTokens = Math.floor(Number(rawSeparateMaxTokens));
+        // Upgrade legacy uneditable 120-token default so reasoning models aren't truncated
+        if (!Number.isFinite(parsedMaxTokens) || parsedMaxTokens < 0 || parsedMaxTokens === 120) {
+            merged.separateMaxTokens = DEFAULT_SETTINGS.separateMaxTokens;
+        } else {
+            merged.separateMaxTokens = clampNumber(parsedMaxTokens, 256, 32768, DEFAULT_SETTINGS.separateMaxTokens);
+        }
+    }
     if (!Object.values(PLAYER_PLACEMENTS).includes(merged.playerPlacement)) {
         merged.playerPlacement = DEFAULT_SETTINGS.playerPlacement;
     }

@@ -230,6 +230,10 @@ export function mountSettingsUI(controller) {
                                 <label for="lm_separate_context">Recent messages for context</label>
                                 <input type="number" class="text_pole" id="lm_separate_context" min="1" max="20" />
                             </div>
+                            <div class="local-music-field-row">
+                                <label for="lm_separate_max_tokens">Max response tokens (0 = ST default)</label>
+                                <input type="number" class="text_pole" id="lm_separate_max_tokens" min="0" max="32768" step="128" />
+                            </div>
                             <div class="local-music-separate-actions">
                                 <button type="button" class="menu_button local-music-small-btn" id="lm_pick_music_now">
                                     <i class="fa-solid fa-wand-magic-sparkles"></i> Pick Music Now
@@ -507,6 +511,12 @@ export function mountSettingsUI(controller) {
     $('lm_separate_context').addEventListener('change', (e) => {
         const val = Math.max(1, Math.min(20, Number(e.target.value) || 4));
         controller.updateSettings({ separateContextMessages: val });
+    });
+    $('lm_separate_max_tokens').addEventListener('change', (e) => {
+        const raw = Math.floor(Number(e.target.value));
+        const val = raw === 0 ? 0 : Math.max(256, Math.min(32768, Number.isFinite(raw) && raw > 0 ? raw : 4096));
+        e.target.value = String(val);
+        controller.updateSettings({ separateMaxTokens: val });
     });
     $('lm_pick_music_now').addEventListener('click', () => {
         controller.triggerSeparateDj?.();
@@ -818,6 +828,7 @@ export function mountSettingsUI(controller) {
 
         $('lm_trigger_mode').value = s.triggerMode;
         $('lm_separate_context').value = String(s.separateContextMessages);
+        $('lm_separate_max_tokens').value = String(s.separateMaxTokens);
         $('lm_inject_prompt').checked = s.injectPrompt;
         $('lm_include_current').checked = s.includeCurrentTrack;
         $('lm_prompt_position').value = String(s.promptPosition);

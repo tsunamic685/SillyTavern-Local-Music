@@ -244,3 +244,48 @@ test('getToolCallingSupport distinguishes active, disabled checkbox, and unsuppo
         { supported: false, active: false },
     );
 });
+
+test('separate DJ raises default max tokens for reasoning models, supports 0 (ST default), and ignores thinking blocks', async () => {
+    // Default and legacy 120-token migration
+    assert.equal(mergeSettings().separateMaxTokens, 4096);
+    assert.equal(mergeSettings({ separateMaxTokens: 120 }).separateMaxTokens, 4096);
+    assert.equal(mergeSettings({ separateMaxTokens: 0 }).separateMaxTokens, 0);
+    assert.equal(mergeSettings({ separateMaxTokens: 8192 }).separateMaxTokens, 8192);
+    assert.equal(mergeSettings({ separateMaxTokens: 99999 }).separateMaxTokens, 32768);
+
+    const seenLengths = [];
+    const executed = [];
+    let reply = '<think>Maybe [music play="fantasy/tavern.wav"]? Actually keep current.</think>\nNONE';
+    let currentSettings = mergeSettings({ triggerMode: TRIGGER_MODES.SEPARATE });
+
+    const runner = createSeparateDjRunner({
+        getContext: () => ({
+            chat: [{ name: 'Bard', is_user: false, mes: 'The fire crackles softly.' }],
+            generateRaw: async (opts) => {
+                seenLengths.push(opts.responseLength);
+                return reply;
+            },
+        }),
+        getSettings: () => currentSettings,
+        getTracks: () => TRACKS,
+        getPlaybackState: () => null,
+        executeEntries: async (entries) => executed.push(...entries),
+    });
+
+    // Reasoning block mentioning a track followed by NONE must NOT play the track
+    const rNone = await runner.run();
+    assert.equal(rNone.ok, true);
+    assert.equal(rNone.action, 'none');
+    assert.equal(executed.length, 0);
+    assert.equal(seenLengths[0], 4096);
+
+    // Reasoning block followed by actual command plays only the final command
+    reply = '<think>Not [music play="ambient/rain.wav"], tavern fits better.</think>\n[music play="fantasy/tavern.wav"]';
+    currentSettings = mergeSettings({ triggerMode: TRIGGER_MODES.SEPARATE, separateMaxTokens: 0 });
+    const rPlay = await runner.run();
+    assert.equal(rPlay.ok, true);
+    assert.equal(rPlay.action, 'play');
+    assert.equal(executed.length, 1);
+    assert.deepEqual(executed[0].resolved.map(t => t.id), ['1']);
+    assert.equal(seenLengths[1], null);
+});
