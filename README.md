@@ -6,11 +6,14 @@ A SillyTavern extension + companion server plugin that lets an AI play local mus
 
 - **Local Folder Scanning**: Point the extension at one or more local folders using your OS's native folder picker dialog (with an inline browser fallback for headless servers) or by pasting paths. Supports `.mp3`, `.flac`, `.m4a`, `.aac`, `.opus`, `.ogg`, `.oga`, `.wav`, `.webm`, and `.weba`.
 - **Automatic Prompt Injection**: Injects your available folders, track filenames, currently playing status, and playback instructions into the AI prompt (`setExtensionPrompt`), with customizable template, depth, role, track cap, and a token-saving **Folders only** mode.
+- **Three AI Trigger Modes**:
+  - **Inline tag (same message)** *(default)* — works with every LLM backend/model with zero extra requests; raw `[music ...]` tags are automatically hidden from chat display (configurable) while kept in history.
+  - **Function / Tool Call** — registers a native SillyTavern `LocalMusicControl` tool for tool-capable Chat Completion models so music cues never appear in prose.
+  - **Separate AI response** — keeps your main chat prompt and replies completely clean by running a quiet background AI call after each reply (or on demand via **Pick Music Now** / `/music-auto`).
 - **Whole-Folder & Playlist Playback**: The AI can queue a single track, a custom playlist, or an entire folder in one short tag (`[music folder="combat" loop="playlist" shuffle="true"]`) to save output tokens.
-- **Universal Inline Tags**: Works with every LLM backend/model (no native tool-calling required). Raw `[music ...]` tags are automatically hidden from chat display (configurable) without removing them from conversation history.
 - **Flexible Player Widget**: Defaults to a clean, collapsible, draggable **Docked Right** player widget so your chat stays clutter-free—or switch in settings to Docked Left, Bottom Right/Left, Inline in Chat, Both, or Extensions Panel Only. Supports play/pause, previous/next, seek bar, loop modes (`none`, `track`, `playlist`), shuffle, volume, and expandable playlist queues.
 - **Extensions Panel Console**: Full transport controls, track library browser with one-click auditioning, folder management, and live prompt preview in SillyTavern's Extensions drawer.
-- **Slash Commands**: `/music-play`, `/music-pause`, `/music-stop`, `/music-rescan`.
+- **Slash Commands**: `/music-play`, `/music-pause`, `/music-stop`, `/music-rescan`, `/music-auto`.
 
 ## Installation
 

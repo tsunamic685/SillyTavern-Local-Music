@@ -617,3 +617,79 @@ export function resolveCommandTracks(command, libraryTracks) {
 
     return { command, resolved, unresolved };
 }
+
+/**
+ * Convert structured JSON arguments from a native function/tool call into
+ * a normalized music command compatible with `resolveCommandTracks`.
+ *
+ * @param {Record<string, any>} rawArgs
+ * @param {{ defaultSingleLoop?: string, defaultPlaylistLoop?: string }} [defaults]
+ * @returns {{ raw: string, action: string, tracks: string[], folders: string[], loop: string, shuffle: boolean, volume: number|null }|null}
+ */
+export function buildCommandFromToolArgs(rawArgs, defaults = {}) {
+    if (!rawArgs || typeof rawArgs !== 'object') return null;
+
+    let action = String(rawArgs.action || '').trim().toLowerCase();
+    if (action === 'previous') action = 'prev';
+    if (action === 'skip') action = 'next';
+
+    const tracks = [];
+    const folders = [];
+
+    const pushStrings = (dest, val) => {
+        if (Array.isArray(val)) {
+            for (const item of val) {
+                if (typeof item === 'string' && item.trim()) {
+                    dest.push(...splitTrackList(item));
+                }
+            }
+        } else if (typeof val === 'string' && val.trim()) {
+            dest.push(...splitTrackList(val));
+        }
+    };
+
+    pushStrings(tracks, rawArgs.track);
+    pushStrings(tracks, rawArgs.play);
+    pushStrings(tracks, rawArgs.file);
+    pushStrings(tracks, rawArgs.playlist);
+    pushStrings(tracks, rawArgs.tracks);
+
+    pushStrings(folders, rawArgs.folder);
+    pushStrings(folders, rawArgs.folders);
+    pushStrings(folders, rawArgs.dir);
+
+    if (!action) {
+        action = (tracks.length > 0 || folders.length > 0) ? 'play' : '';
+    }
+
+    if (['stop', 'pause', 'resume', 'next', 'prev'].includes(action)) {
+        return {
+            raw: JSON.stringify(rawArgs),
+            action,
+            tracks: [],
+            folders: [],
+            loop: LOOP_MODES.NONE,
+            shuffle: false,
+            volume: parseVolume(rawArgs.volume),
+        };
+    }
+
+    if (tracks.length === 0 && folders.length === 0) {
+        return null;
+    }
+
+    const isPlaylist = tracks.length + folders.length > 1
+        || Array.isArray(rawArgs.playlist)
+        || folders.length > 0
+        || tracks.some(t => /\/\*?$/.test(t));
+
+    return {
+        raw: JSON.stringify(rawArgs),
+        action: action === 'queue' ? 'queue' : 'play',
+        tracks,
+        folders,
+        loop: parseLoopMode(rawArgs.loop, isPlaylist, defaults),
+        shuffle: typeof rawArgs.shuffle === 'boolean' ? rawArgs.shuffle : parseBool(rawArgs.shuffle, false),
+        volume: parseVolume(rawArgs.volume),
+    };
+}

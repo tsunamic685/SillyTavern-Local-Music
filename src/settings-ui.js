@@ -1,10 +1,11 @@
 import {
-    DEFAULT_PROMPT_TEMPLATE,
     LOOP_MODES,
     PLAYER_PLACEMENTS,
     PROMPT_POSITIONS,
     PROMPT_ROLES,
+    TRIGGER_MODES,
 } from './constants.js';
+import { getDefaultTemplateForMode, getTemplateKeyForMode } from './prompt-builder.js';
 import { browseServerDirectory, pickServerFolder } from './api.js';
 import { formatDuration } from './player.js';
 
@@ -200,36 +201,63 @@ export function mountSettingsUI(controller) {
                 </details>
 
                 <details class="local-music-details">
-                    <summary>AI Prompt Instructions</summary>
+                    <summary>AI Trigger &amp; Prompt Settings</summary>
                     <div class="local-music-details-body">
-                        <label class="checkbox_label" for="lm_inject_prompt">
-                            <input type="checkbox" id="lm_inject_prompt" />
-                            <span>Send track list &amp; instructions to the AI</span>
-                        </label>
+                        <div class="local-music-field-row">
+                            <label for="lm_trigger_mode">How AI plays music</label>
+                            <select class="text_pole" id="lm_trigger_mode">
+                                <option value="${TRIGGER_MODES.INLINE}">Inline tag (same message)</option>
+                                <option value="${TRIGGER_MODES.TOOL_CALL}">Function / Tool Call</option>
+                                <option value="${TRIGGER_MODES.SEPARATE}">Separate AI response</option>
+                            </select>
+                        </div>
+
+                        <div class="local-music-mode-note" id="lm_mode_note"></div>
+
+                        <div class="local-music-separate-box" id="lm_separate_box" hidden>
+                            <div class="local-music-field-row">
+                                <label for="lm_separate_context">Recent messages for context</label>
+                                <input type="number" class="text_pole" id="lm_separate_context" min="1" max="20" />
+                            </div>
+                            <div class="local-music-separate-actions">
+                                <button type="button" class="menu_button local-music-small-btn" id="lm_pick_music_now">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> Pick Music Now
+                                </button>
+                                <span class="local-music-dj-status" id="lm_dj_status"></span>
+                            </div>
+                        </div>
+
+                        <div class="local-music-inject-fields" id="lm_inject_fields">
+                            <label class="checkbox_label" for="lm_inject_prompt">
+                                <input type="checkbox" id="lm_inject_prompt" />
+                                <span>Send track list &amp; instructions to the AI</span>
+                            </label>
+                            <div class="local-music-field-row">
+                                <label for="lm_prompt_position">Injection position</label>
+                                <select class="text_pole" id="lm_prompt_position">
+                                    <option value="${PROMPT_POSITIONS.IN_CHAT}">In-chat @ Depth</option>
+                                    <option value="${PROMPT_POSITIONS.BEFORE_PROMPT}">Before Main Prompt</option>
+                                    <option value="${PROMPT_POSITIONS.IN_PROMPT}">After Main Prompt</option>
+                                </select>
+                            </div>
+                            <div class="local-music-field-row">
+                                <label for="lm_prompt_depth">In-chat depth</label>
+                                <input type="number" class="text_pole" id="lm_prompt_depth" min="0" max="100" />
+                            </div>
+                            <div class="local-music-field-row">
+                                <label for="lm_prompt_role">Injection role</label>
+                                <select class="text_pole" id="lm_prompt_role">
+                                    <option value="${PROMPT_ROLES.SYSTEM}">System</option>
+                                    <option value="${PROMPT_ROLES.USER}">User</option>
+                                    <option value="${PROMPT_ROLES.ASSISTANT}">Assistant</option>
+                                </select>
+                            </div>
+                        </div>
+
                         <label class="checkbox_label" for="lm_include_current">
                             <input type="checkbox" id="lm_include_current" />
                             <span>Include currently playing track in prompt</span>
                         </label>
-                        <div class="local-music-field-row">
-                            <label for="lm_prompt_position">Injection position</label>
-                            <select class="text_pole" id="lm_prompt_position">
-                                <option value="${PROMPT_POSITIONS.IN_CHAT}">In-chat @ Depth</option>
-                                <option value="${PROMPT_POSITIONS.BEFORE_PROMPT}">Before Main Prompt</option>
-                                <option value="${PROMPT_POSITIONS.IN_PROMPT}">After Main Prompt</option>
-                            </select>
-                        </div>
-                        <div class="local-music-field-row">
-                            <label for="lm_prompt_depth">In-chat depth</label>
-                            <input type="number" class="text_pole" id="lm_prompt_depth" min="0" max="100" />
-                        </div>
-                        <div class="local-music-field-row">
-                            <label for="lm_prompt_role">Injection role</label>
-                            <select class="text_pole" id="lm_prompt_role">
-                                <option value="${PROMPT_ROLES.SYSTEM}">System</option>
-                                <option value="${PROMPT_ROLES.USER}">User</option>
-                                <option value="${PROMPT_ROLES.ASSISTANT}">Assistant</option>
-                            </select>
-                        </div>
                         <div class="local-music-field-row">
                             <label for="lm_list_format">Track names sent to AI</label>
                             <select class="text_pole" id="lm_list_format">
@@ -248,7 +276,7 @@ export function mountSettingsUI(controller) {
                         </div>
                         <textarea class="text_pole local-music-textarea" id="lm_prompt_template" rows="7"></textarea>
                         <details class="local-music-preview-details">
-                            <summary>Preview injected prompt (<span id="lm_preview_chars">0</span> chars)</summary>
+                            <summary>Preview prompt (<span id="lm_preview_chars">0</span> chars)</summary>
                             <pre class="local-music-preview" id="lm_prompt_preview"></pre>
                         </details>
                     </div>
@@ -440,6 +468,16 @@ export function mountSettingsUI(controller) {
         controller.updateSettings({ fadeMs: ms });
     });
 
+    $('lm_trigger_mode').addEventListener('change', (e) => {
+        controller.updateSettings({ triggerMode: e.target.value });
+    });
+    $('lm_separate_context').addEventListener('change', (e) => {
+        const val = Math.max(1, Math.min(20, Number(e.target.value) || 4));
+        controller.updateSettings({ separateContextMessages: val });
+    });
+    $('lm_pick_music_now').addEventListener('click', () => {
+        controller.triggerSeparateDj?.();
+    });
     $('lm_inject_prompt').addEventListener('change', (e) => controller.updateSettings({ injectPrompt: e.target.checked }));
     $('lm_include_current').addEventListener('change', (e) => controller.updateSettings({ includeCurrentTrack: e.target.checked }));
     $('lm_prompt_position').addEventListener('change', (e) => controller.updateSettings({ promptPosition: Number(e.target.value) }));
@@ -447,10 +485,16 @@ export function mountSettingsUI(controller) {
     $('lm_prompt_role').addEventListener('change', (e) => controller.updateSettings({ promptRole: Number(e.target.value) }));
     $('lm_list_format').addEventListener('change', (e) => controller.updateSettings({ listFormat: e.target.value }));
     $('lm_max_tracks').addEventListener('change', (e) => controller.updateSettings({ maxTracksInPrompt: Math.max(0, Number(e.target.value) || 0) }));
-    $('lm_prompt_template').addEventListener('input', (e) => controller.updateSettings({ promptTemplate: e.target.value }));
+    $('lm_prompt_template').addEventListener('input', (e) => {
+        const key = getTemplateKeyForMode(controller.getSettings().triggerMode);
+        controller.updateSettings({ [key]: e.target.value });
+    });
     $('lm_reset_template').addEventListener('click', () => {
-        $('lm_prompt_template').value = DEFAULT_PROMPT_TEMPLATE;
-        controller.updateSettings({ promptTemplate: DEFAULT_PROMPT_TEMPLATE });
+        const mode = controller.getSettings().triggerMode;
+        const key = getTemplateKeyForMode(mode);
+        const def = getDefaultTemplateForMode(mode);
+        $('lm_prompt_template').value = def;
+        controller.updateSettings({ [key]: def });
     });
 
     function renderFolders() {
@@ -654,10 +698,57 @@ export function mountSettingsUI(controller) {
         }
     }
 
+    function syncModeStatus() {
+        const s = controller.getSettings();
+        const mode = s.triggerMode;
+        const noteEl = $('lm_mode_note');
+        const sepBox = $('lm_separate_box');
+        const injectFields = $('lm_inject_fields');
+        const djStatusEl = $('lm_dj_status');
+        const pickBtn = $('lm_pick_music_now');
+
+        sepBox.hidden = mode !== TRIGGER_MODES.SEPARATE;
+        injectFields.hidden = mode === TRIGGER_MODES.SEPARATE;
+
+        noteEl.classList.remove('is-ok', 'is-warn');
+
+        if (mode === TRIGGER_MODES.INLINE) {
+            noteEl.textContent = 'AI includes a [music ...] tag inside its reply (automatically hidden from chat when enabled). Works with every API and model.';
+        } else if (mode === TRIGGER_MODES.TOOL_CALL) {
+            const support = controller.getToolCallingSupport?.() || { supported: false, active: false };
+            if (support.active) {
+                noteEl.classList.add('is-ok');
+                noteEl.textContent = 'Native function calling (LocalMusicControl) is active on the current API.';
+            } else if (support.supported) {
+                noteEl.classList.add('is-warn');
+                noteEl.textContent = 'Current API supports tool calling, but Function Calling is turned off in SillyTavern settings.';
+            } else {
+                noteEl.classList.add('is-warn');
+                noteEl.textContent = 'Current API does not support native tool calling. Switch API/model or use Inline / Separate mode.';
+            }
+        } else {
+            noteEl.textContent = 'After each AI reply, a quiet background LLM request chooses music from recent chat context—keeping main prompts and replies clean.';
+        }
+
+        const dj = controller.getSeparateDjStatus?.() || { busy: false, message: '', isError: false };
+        if (pickBtn) {
+            pickBtn.disabled = Boolean(dj.busy);
+            pickBtn.innerHTML = dj.busy
+                ? '<i class="fa-solid fa-spinner fa-spin"></i> Choosing...'
+                : '<i class="fa-solid fa-wand-magic-sparkles"></i> Pick Music Now';
+        }
+        if (djStatusEl) {
+            djStatusEl.textContent = dj.message || '';
+            djStatusEl.classList.toggle('is-error', Boolean(dj.isError));
+        }
+
+        clearStaleDrawerHeight();
+    }
+
     function syncPromptPreview() {
-        const preview = controller.getPromptPreview() || '(Prompt injection inactive or no tracks indexed)';
+        const preview = controller.getPromptPreview() || '(Prompt inactive or no tracks indexed)';
         $('lm_prompt_preview').textContent = preview;
-        $('lm_preview_chars').textContent = String(preview.startsWith('(Prompt injection') ? 0 : preview.length);
+        $('lm_preview_chars').textContent = String(preview.startsWith('(Prompt inactive') ? 0 : preview.length);
     }
 
     function syncAll() {
@@ -689,6 +780,8 @@ export function mountSettingsUI(controller) {
         $('lm_default_playlist_loop').value = s.defaultPlaylistLoop;
         $('lm_fade_ms').value = String(s.fadeMs);
 
+        $('lm_trigger_mode').value = s.triggerMode;
+        $('lm_separate_context').value = String(s.separateContextMessages);
         $('lm_inject_prompt').checked = s.injectPrompt;
         $('lm_include_current').checked = s.includeCurrentTrack;
         $('lm_prompt_position').value = String(s.promptPosition);
@@ -696,13 +789,15 @@ export function mountSettingsUI(controller) {
         $('lm_prompt_role').value = String(s.promptRole);
         $('lm_list_format').value = s.listFormat;
         $('lm_max_tracks').value = String(s.maxTracksInPrompt);
+        const templateKey = getTemplateKeyForMode(s.triggerMode);
         if (document.activeElement !== $('lm_prompt_template')) {
-            $('lm_prompt_template').value = s.promptTemplate;
+            $('lm_prompt_template').value = s[templateKey];
         }
 
         renderFolders();
         renderTrackLibrary();
         syncPlayerControls();
+        syncModeStatus();
         syncPromptPreview();
         clearStaleDrawerHeight();
     }
@@ -712,5 +807,6 @@ export function mountSettingsUI(controller) {
         syncPlayer: syncPlayerControls,
         syncTime,
         syncPromptPreview,
+        syncModeStatus,
     };
 }

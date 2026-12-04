@@ -525,7 +525,9 @@
 }
 
 .local-music-notice[hidden],
-.local-music-browser[hidden] {
+.local-music-browser[hidden],
+.local-music-separate-box[hidden],
+.local-music-inject-fields[hidden] {
     display: none !important;
 }
 
@@ -690,6 +692,54 @@
     font-size: 0.84em;
     opacity: 0.7;
     padding: 4px 2px;
+}
+
+.local-music-mode-note {
+    font-size: 0.8em;
+    line-height: 1.35;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
+    opacity: 0.9;
+}
+
+.local-music-mode-note.is-ok {
+    background: rgba(74, 222, 128, 0.12);
+    border-color: rgba(74, 222, 128, 0.4);
+    color: #bbf7d0;
+}
+
+.local-music-mode-note.is-warn {
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.4);
+    color: #fde68a;
+}
+
+.local-music-separate-box,
+.local-music-inject-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.local-music-separate-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.local-music-dj-status {
+    font-size: 0.8em;
+    opacity: 0.82;
+    flex: 1;
+    min-width: 120px;
+}
+
+.local-music-dj-status.is-error {
+    color: #fca5a5;
+    opacity: 1;
 }
 
 /* ==========================================================================
