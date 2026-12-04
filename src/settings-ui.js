@@ -73,8 +73,11 @@ export function mountSettingsUI(controller) {
                         <button type="button" class="menu_button local-music-icon-btn" id="lm_next_btn" title="Next track">
                             <i class="fa-solid fa-forward-step"></i>
                         </button>
-                        <button type="button" class="menu_button local-music-icon-btn" id="lm_stop_btn" title="Stop">
+                        <button type="button" class="menu_button local-music-icon-btn" id="lm_stop_btn" title="Stop (rewind to start)">
                             <i class="fa-solid fa-stop"></i>
+                        </button>
+                        <button type="button" class="menu_button local-music-icon-btn" id="lm_clear_btn" title="Clear playlist & reset">
+                            <i class="fa-solid fa-trash-can"></i>
                         </button>
                         <button type="button" class="menu_button local-music-icon-btn" id="lm_loop_btn" title="Loop mode">
                             <i class="fa-solid fa-repeat"></i>
@@ -178,6 +181,10 @@ export function mountSettingsUI(controller) {
                         <label class="checkbox_label" for="lm_stop_chat_change">
                             <input type="checkbox" id="lm_stop_chat_change" />
                             <span>Stop music when switching chats</span>
+                        </label>
+                        <label class="checkbox_label" for="lm_remember_chat">
+                            <input type="checkbox" id="lm_remember_chat" />
+                            <span>Save &amp; restore playback per chat</span>
                         </label>
                         <label class="checkbox_label" for="lm_allow_user_tags">
                             <input type="checkbox" id="lm_allow_user_tags" />
@@ -394,6 +401,13 @@ export function mountSettingsUI(controller) {
     $('lm_prev_btn').addEventListener('click', () => controller.player.prev());
     $('lm_next_btn').addEventListener('click', () => controller.player.next());
     $('lm_stop_btn').addEventListener('click', () => controller.player.stop({ fade: true }));
+    $('lm_clear_btn').addEventListener('click', () => {
+        if (typeof controller.clearPlaylist === 'function') {
+            controller.clearPlaylist({ fade: true });
+        } else {
+            controller.player.clear({ fade: true });
+        }
+    });
     $('lm_loop_btn').addEventListener('click', () => controller.player.cycleLoopMode());
     $('lm_shuffle_btn').addEventListener('click', () => controller.player.toggleShuffle());
 
@@ -477,6 +491,7 @@ export function mountSettingsUI(controller) {
         widgetPosition: null,
     }, { rerenderChat: true }));
     $('lm_stop_chat_change').addEventListener('change', (e) => controller.updateSettings({ stopOnChatChange: e.target.checked }));
+    $('lm_remember_chat').addEventListener('change', (e) => controller.updateSettings({ rememberChatPlayback: e.target.checked }));
     $('lm_allow_user_tags').addEventListener('change', (e) => controller.updateSettings({ allowUserTags: e.target.checked }, { rerenderChat: true }));
     $('lm_default_single_loop').addEventListener('change', (e) => controller.updateSettings({ defaultSingleLoop: e.target.value }));
     $('lm_default_playlist_loop').addEventListener('change', (e) => controller.updateSettings({ defaultPlaylistLoop: e.target.value }));
@@ -681,6 +696,7 @@ export function mountSettingsUI(controller) {
 
         const ppBtn = $('lm_play_pause_btn');
         ppBtn.innerHTML = `<i class="fa-solid ${state.isPlaying ? 'fa-pause' : 'fa-play'}"></i>`;
+        $('lm_clear_btn').disabled = state.queue.length === 0;
 
         const loopBtn = $('lm_loop_btn');
         loopBtn.classList.toggle('is-active-toggle', state.loopMode !== LOOP_MODES.NONE);
@@ -794,6 +810,7 @@ export function mountSettingsUI(controller) {
         $('lm_strip_tags_prompt').checked = s.stripTagsFromPrompt;
         $('lm_player_placement').value = s.playerPlacement;
         $('lm_stop_chat_change').checked = s.stopOnChatChange;
+        $('lm_remember_chat').checked = s.rememberChatPlayback;
         $('lm_allow_user_tags').checked = s.allowUserTags;
         $('lm_default_single_loop').value = s.defaultSingleLoop;
         $('lm_default_playlist_loop').value = s.defaultPlaylistLoop;

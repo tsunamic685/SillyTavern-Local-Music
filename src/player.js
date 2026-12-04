@@ -58,6 +58,7 @@ export class LocalMusicPlayer extends EventTarget {
         this.blockedByAutoplay = false;
         this.lastError = null;
         this._fadeRaf = null;
+        this._pendingSeekCleanup = null;
 
         this._applyAudioVolume();
         this._bindAudioEvents();
@@ -104,6 +105,45 @@ export class LocalMusicPlayer extends EventTarget {
             cancelAnimationFrame(this._fadeRaf);
             this._fadeRaf = null;
         }
+    }
+
+    _clearPendingSeek() {
+        if (typeof this._pendingSeekCleanup === 'function') {
+            this._pendingSeekCleanup();
+            this._pendingSeekCleanup = null;
+        }
+    }
+
+    /**
+     * Seek to `seconds` immediately if metadata is ready, or once `loadedmetadata` fires.
+     * @param {number} seconds
+     */
+    _scheduleInitialSeek(seconds) {
+        this._clearPendingSeek();
+        if (!Number.isFinite(seconds) || seconds <= 0) return;
+
+        const applySeek = () => {
+            const dur = this.audio.duration;
+            if (Number.isFinite(dur) && dur > 0) {
+                const safeTarget = Math.min(seconds, Math.max(0, dur - 0.25));
+                this.audio.currentTime = safeTarget;
+                this._emit('timeupdate');
+            }
+        };
+
+        if (this.audio.readyState >= 1 && Number.isFinite(this.audio.duration) && this.audio.duration > 0) {
+            applySeek();
+            return;
+        }
+
+        const onLoaded = () => {
+            this._clearPendingSeek();
+            applySeek();
+        };
+        this.audio.addEventListener('loadedmetadata', onLoaded, { once: true });
+        this._pendingSeekCleanup = () => {
+            this.audio.removeEventListener('loadedmetadata', onLoaded);
+        };
     }
 
     _applyAudioVolume() {
@@ -199,7 +239,51 @@ export class LocalMusicPlayer extends EventTarget {
         }
 
         const startIndex = clampNumber(options.startIndex, 0, this.queue.length - 1, 0);
-        await this.playIndex(startIndex, { fadeIn: true });
+        await this.playIndex(startIndex, {
+            fadeIn: options.autoPlay !== false,
+            startTime: options.startTime || 0,
+            autoPlay: options.autoPlay !== false,
+        });
+    }
+
+    /**
+     * Restore a previously saved playback snapshot (preserving exact queue order,
+     * loop/shuffle state, track position, and playing vs paused state).
+     *
+     * @param {{
+     *   queue: Array<object>,
+     *   originalQueue?: Array<object>,
+     *   startIndex?: number,
+     *   startTime?: number,
+     *   autoPlay?: boolean,
+     *   loopMode?: string,
+     *   shuffle?: boolean,
+     *   trackVolume?: number,
+     *   messageId?: number|null,
+     *   cardKey?: string|null,
+     * }} resolvedSnapshot
+     */
+    async restoreSnapshot(resolvedSnapshot) {
+        if (!resolvedSnapshot || !Array.isArray(resolvedSnapshot.queue) || resolvedSnapshot.queue.length === 0) {
+            return;
+        }
+
+        this.queue = resolvedSnapshot.queue.slice();
+        this.originalQueue = Array.isArray(resolvedSnapshot.originalQueue) && resolvedSnapshot.originalQueue.length > 0
+            ? resolvedSnapshot.originalQueue.slice()
+            : resolvedSnapshot.queue.slice();
+        this.shuffle = Boolean(resolvedSnapshot.shuffle);
+        this.loopMode = resolvedSnapshot.loopMode || (this.queue.length > 1 ? LOOP_MODES.PLAYLIST : LOOP_MODES.TRACK);
+        this.trackVolume = clampNumber(resolvedSnapshot.trackVolume, 0, 1, 1.0);
+        this.activeMessageId = resolvedSnapshot.messageId ?? null;
+        this.activeCardKey = resolvedSnapshot.cardKey ?? null;
+
+        const startIndex = clampNumber(resolvedSnapshot.startIndex, 0, this.queue.length - 1, 0);
+        await this.playIndex(startIndex, {
+            fadeIn: Boolean(resolvedSnapshot.autoPlay),
+            startTime: resolvedSnapshot.startTime || 0,
+            autoPlay: Boolean(resolvedSnapshot.autoPlay),
+        });
     }
 
     /**
@@ -219,9 +303,9 @@ export class LocalMusicPlayer extends EventTarget {
     }
 
     /**
-     * Play the track at a specific index in the current queue.
+     * Load (and optionally start playing) the track at a specific index in the current queue.
      * @param {number} index
-     * @param {{ fadeIn?: boolean }} [options]
+     * @param {{ fadeIn?: boolean, startTime?: number, autoPlay?: boolean }} [options]
      */
     async playIndex(index, options = {}) {
         if (index < 0 || index >= this.queue.length) return;
@@ -231,20 +315,33 @@ export class LocalMusicPlayer extends EventTarget {
         this.blockedByAutoplay = false;
 
         this._cancelFade();
+        this._clearPendingSeek();
         const url = getStreamUrl(track.id);
         this.audio.src = url;
         this.audio.currentTime = 0;
         this.audio.loop = this.loopMode === LOOP_MODES.TRACK;
         this.audio.muted = this.muted;
 
+        const startTime = Number.isFinite(options.startTime) && options.startTime > 0 ? options.startTime : 0;
+        if (startTime > 0) {
+            this._scheduleInitialSeek(startTime);
+        }
+
+        const shouldPlay = options.autoPlay !== false;
         const targetVol = this._effectiveVolume();
-        if (options.fadeIn && this.fadeMs > 0 && targetVol > 0) {
+        if (shouldPlay && options.fadeIn && this.fadeMs > 0 && targetVol > 0) {
             this.audio.volume = 0;
         } else {
             this.audio.volume = targetVol;
         }
 
         this._emit('statechange');
+
+        if (!shouldPlay) {
+            this.audio.pause();
+            this._emit('statechange');
+            return;
+        }
 
         try {
             await this.audio.play();
@@ -295,23 +392,53 @@ export class LocalMusicPlayer extends EventTarget {
         }
     }
 
+    /**
+     * Stop playback and rewind the current track to 0:00 while keeping the queue loaded.
+     * @param {{ fade?: boolean }} [options]
+     */
     async stop({ fade = false } = {}) {
         if (fade && !this.audio.paused && this.fadeMs > 0 && this.audio.volume > 0) {
             await this._fadeVolume(this.audio.volume, 0, Math.min(this.fadeMs, 400));
         } else {
             this._cancelFade();
         }
+        this._clearPendingSeek();
+        this.audio.pause();
+        if (Number.isFinite(this.audio.duration) && this.audio.duration > 0) {
+            this.audio.currentTime = 0;
+        }
+        this.blockedByAutoplay = false;
+        this.lastError = null;
+        this._applyAudioVolume();
+        this._emit('timeupdate');
+        this._emit('statechange');
+    }
+
+    /**
+     * Stop audio, unload source, and completely clear the playlist queue and playback state.
+     * @param {{ fade?: boolean }} [options]
+     */
+    async clear({ fade = false } = {}) {
+        if (fade && !this.audio.paused && this.fadeMs > 0 && this.audio.volume > 0) {
+            await this._fadeVolume(this.audio.volume, 0, Math.min(this.fadeMs, 400));
+        } else {
+            this._cancelFade();
+        }
+        this._clearPendingSeek();
         this.audio.pause();
         this.audio.removeAttribute('src');
         this.audio.load();
         this.queue = [];
         this.originalQueue = [];
         this.currentIndex = -1;
+        this.shuffle = false;
+        this.trackVolume = 1.0;
         this.activeMessageId = null;
         this.activeCardKey = null;
         this.blockedByAutoplay = false;
         this.lastError = null;
         this._applyAudioVolume();
+        this._emit('timeupdate');
         this._emit('statechange');
     }
 
@@ -364,8 +491,10 @@ export class LocalMusicPlayer extends EventTarget {
 
     seek(seconds) {
         if (!Number.isFinite(this.audio.duration) || this.audio.duration <= 0) return;
+        this._clearPendingSeek();
         this.audio.currentTime = clampNumber(seconds, 0, this.audio.duration, 0);
         this._emit('timeupdate');
+        this._emit('seek');
     }
 
     seekFraction(fraction) {
