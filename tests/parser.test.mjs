@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    listLibraryFolders,
     parseMusicCommands,
     resolveCommandTracks,
+    resolveFolderTracks,
     resolveTrack,
+    resolveTrackOrFolder,
     stripMusicTags,
 } from '../src/parser.js';
 import { LOOP_MODES } from '../src/constants.js';
@@ -95,4 +98,83 @@ test('resolveCommandTracks separates resolved tracks from unresolved names', () 
     const result = resolveCommandTracks(cmd, SAMPLE_LIBRARY);
     assert.deepEqual(result.resolved.map(t => t.id), ['1', '3']);
     assert.deepEqual(result.unresolved, ['missing_song.mp3']);
+});
+
+test('parses folder attribute and resolves every track in a folder (and multiple folders)', () => {
+    const [cmd] = parseMusicCommands('[music folder="ambient" loop="playlist" shuffle="true"]');
+    assert.equal(cmd.action, 'play');
+    assert.deepEqual(cmd.folders, ['ambient']);
+    assert.equal(cmd.loop, LOOP_MODES.PLAYLIST);
+    assert.equal(cmd.shuffle, true);
+
+    const res = resolveCommandTracks(cmd, SAMPLE_LIBRARY);
+    assert.deepEqual(res.resolved.map(t => t.id), ['2', '4', '5']);
+    assert.deepEqual(res.unresolved, []);
+
+    const [multi] = parseMusicCommands('[music folders="combat | fantasy"]');
+    const multiRes = resolveCommandTracks(multi, SAMPLE_LIBRARY);
+    assert.deepEqual(multiRes.resolved.map(t => t.id), ['3', '1']);
+});
+
+test('resolves folder names inside play/playlist attributes and deduplicates tracks', () => {
+    const [cmd] = parseMusicCommands('[music play="ambient/"]');
+    assert.equal(cmd.loop, LOOP_MODES.PLAYLIST);
+    const res = resolveCommandTracks(cmd, SAMPLE_LIBRARY);
+    assert.deepEqual(res.resolved.map(t => t.id), ['2', '4', '5']);
+
+    // Mix folder + track already inside that folder -> deduplicated
+    const [mixed] = parseMusicCommands('[music playlist="ambient | Rainy Night.ogg | combat"]');
+    const mixedRes = resolveCommandTracks(mixed, SAMPLE_LIBRARY);
+    assert.deepEqual(mixedRes.resolved.map(t => t.id), ['2', '4', '5', '3']);
+
+    // listLibraryFolders & resolveFolderTracks
+    const folders = listLibraryFolders(SAMPLE_LIBRARY);
+    assert.deepEqual(folders, [
+        { path: 'ambient', trackCount: 3 },
+        { path: 'combat', trackCount: 1 },
+        { path: 'fantasy', trackCount: 1 },
+    ]);
+    assert.equal(resolveFolderTracks('AMBIENT', SAMPLE_LIBRARY).length, 3);
+    assert.equal(resolveFolderTracks('nonexistent-folder', SAMPLE_LIBRARY).length, 0);
+});
+
+test('upgrades loop to playlist when bare folder name in play=/shorthand resolves to multiple tracks', () => {
+    const [playFolder] = parseMusicCommands('[music play="ambient" loop="true"]');
+    const res1 = resolveCommandTracks(playFolder, SAMPLE_LIBRARY);
+    assert.equal(res1.resolved.length, 3);
+    assert.equal(res1.command.loop, LOOP_MODES.PLAYLIST);
+
+    const [shorthandFolder] = parseMusicCommands('[music: ambient]');
+    const res2 = resolveCommandTracks(shorthandFolder, SAMPLE_LIBRARY);
+    assert.equal(res2.resolved.length, 3);
+    assert.equal(res2.command.loop, LOOP_MODES.PLAYLIST);
+
+    // Explicit loop="track" is still honored
+    const [explicitTrack] = parseMusicCommands('[music play="ambient" loop="track"]');
+    const res3 = resolveCommandTracks(explicitTrack, SAMPLE_LIBRARY);
+    assert.equal(res3.resolved.length, 3);
+    assert.equal(res3.command.loop, LOOP_MODES.TRACK);
+});
+
+test('exact folder name wins over fuzzy track substring match and listLibraryFolders counts subfolders', () => {
+    const library = [
+        { id: '1', fileName: 'intro.mp3', relativePath: 'intro.mp3', displayName: 'intro', folderName: 'Music' },
+        { id: '2', fileName: 'boss.mp3', relativePath: 'combat/boss.mp3', displayName: 'boss', folderName: 'Music' },
+        { id: '3', fileName: 'skirmish.mp3', relativePath: 'combat/skirmish.mp3', displayName: 'skirmish', folderName: 'Music' },
+        { id: '4', fileName: 'combat_victory.mp3', relativePath: 'fantasy/combat_victory.mp3', displayName: 'combat_victory', folderName: 'Music' },
+    ];
+
+    // "combat" must match the combat/ folder (2 tracks), not fuzzy-match fantasy/combat_victory.mp3
+    assert.deepEqual(resolveTrackOrFolder('combat', library).map(t => t.id), ['2', '3']);
+    const [cmd] = parseMusicCommands('[music playlist="combat"]');
+    const res = resolveCommandTracks(cmd, library);
+    assert.deepEqual(res.resolved.map(t => t.id), ['2', '3']);
+
+    // Root folderName "Music" count matches all 4 tracks that resolving "Music" queues
+    const folders = listLibraryFolders(library);
+    assert.deepEqual(folders, [
+        { path: 'combat', trackCount: 2 },
+        { path: 'fantasy', trackCount: 1 },
+        { path: 'Music', trackCount: 4 },
+    ]);
 });

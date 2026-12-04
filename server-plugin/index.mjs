@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pickLocalFolder } from './folder-picker.mjs';
 import {
     DEFAULT_AUDIO_EXTENSIONS,
     browseDirectory,
@@ -80,6 +81,47 @@ export async function init(router) {
                 ok: false,
                 error: error?.message || 'Failed to scan folders',
             });
+        }
+    });
+
+    const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+    let pickerInFlight = false;
+
+    router.post('/pick-folder', async (req, res) => {
+        const remote = req.socket?.remoteAddress || '';
+        if (!LOOPBACK_ADDRESSES.has(remote)) {
+            res.status(501).json({
+                ok: false,
+                unsupported: true,
+                error: 'Native folder picker is only available when browsing from the host machine',
+            });
+            return;
+        }
+        if (pickerInFlight) {
+            res.status(409).json({
+                ok: false,
+                busy: true,
+                error: 'Folder picker dialog is already open',
+            });
+            return;
+        }
+        pickerInFlight = true;
+        try {
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const initialPath = typeof body.path === 'string' && body.path.trim() ? body.path.trim() : undefined;
+            const result = await pickLocalFolder(initialPath);
+            if (!result.ok) {
+                res.status(result.unsupported ? 501 : 500).json(result);
+                return;
+            }
+            res.json(result);
+        } catch (error) {
+            res.status(500).json({
+                ok: false,
+                error: error?.message || 'Failed to open folder picker',
+            });
+        } finally {
+            pickerInFlight = false;
         }
     });
 
