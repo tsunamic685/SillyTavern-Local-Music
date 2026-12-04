@@ -7,6 +7,7 @@
     "css": "style.css",
     "author": "tsunamic685",
     "version": "1.0.0",
+    "minimum_client_version": "1.19.0",
     "homePage": "https://github.com/tsunamic685/SillyTavern-Local-Music",
     "auto_update": true
 }

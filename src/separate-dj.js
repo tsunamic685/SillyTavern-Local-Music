@@ -19,15 +19,15 @@ export function createSeparateDjRunner(controller) {
 
     /**
      * Trigger a separate background AI request to pick/change/stop music based on recent chat messages.
-     * @param {{ messageId?: number|null, force?: boolean }} [options]
+     * @param {{ messageId?: number|null }} [options]
      * @returns {Promise<{ ok: boolean, skipped?: boolean, action?: string, summary?: string, error?: string }>}
      */
-    async function run({ messageId = null, force = false } = {}) {
+    async function run({ messageId = null } = {}) {
         const ctx = controller.getContext();
         const settings = controller.getSettings();
         const tracks = controller.getTracks();
 
-        if (!settings?.enabled && !force) {
+        if (!settings?.enabled) {
             return { ok: false, skipped: true, error: 'Extension is disabled.' };
         }
         if (!Array.isArray(tracks) || tracks.length === 0) {
@@ -115,8 +115,20 @@ export function createSeparateDjRunner(controller) {
         }
     }
 
+    /**
+     * Invalidate any in-flight request so its reply is discarded (e.g., on chat change or disable).
+     */
+    function cancel() {
+        requestSeq++;
+        if (inFlight) {
+            inFlight = false;
+            controller.onStatus?.({ busy: false, message: '' });
+        }
+    }
+
     return {
         run,
+        cancel,
         isBusy: () => inFlight,
     };
 }

@@ -38,6 +38,7 @@ let floatingWidget = null;
 let separateDj = null;
 let separateDjStatus = { busy: false, message: '', isError: false };
 const pendingAutoPlayIds = new Set();
+const pendingDjIds = new Set();
 
 function shouldShowInlineWidgets() {
     return settings.playerPlacement === PLAYER_PLACEMENTS.INLINE
@@ -199,10 +200,11 @@ async function processRenderedMessage(messageId, { allowAutoPlay = false } = {})
 
     if (allowAutoPlay && pendingAutoPlayIds.has(id)) {
         pendingAutoPlayIds.delete(id);
+        const djRequested = pendingDjIds.delete(id);
         if (settings.autoPlay) {
             if (entries.length > 0) {
                 await executeParsedEntries(entries, id);
-            } else if (!msg.is_user && settings.triggerMode === TRIGGER_MODES.SEPARATE && separateDj) {
+            } else if (djRequested && !msg.is_user && settings.triggerMode === TRIGGER_MODES.SEPARATE && separateDj) {
                 separateDj.run({ messageId: id });
             }
         }
@@ -276,8 +278,11 @@ async function updateSettings(patch, { rescan = false, rerenderChat = false } = 
         player.setFadeMs(settings.fadeMs);
     }
 
-    if (!settings.enabled && player) {
-        await player.stop({ fade: false });
+    if (!settings.enabled) {
+        separateDj?.cancel();
+        if (player) {
+            await player.stop({ fade: false });
+        }
     }
 
     if (rescan) {
@@ -390,7 +395,7 @@ function registerSlashCommands() {
             helpString: 'Ask the AI in a separate quiet background call to pick music for the current scene.',
             callback: async () => {
                 if (!separateDj) return 'Local Music is not initialized.';
-                const res = await separateDj.run({ force: true });
+                const res = await separateDj.run();
                 return res.summary || res.error || 'Done.';
             },
         }));
@@ -411,6 +416,7 @@ function registerEvents() {
         const id = Number(messageId);
         if (Number.isInteger(id)) {
             pendingAutoPlayIds.add(id);
+            pendingDjIds.add(id);
         }
     });
 
@@ -455,6 +461,8 @@ function registerEvents() {
 
     eventSource.on(eventTypes.CHAT_CHANGED, async () => {
         pendingAutoPlayIds.clear();
+        pendingDjIds.clear();
+        separateDj?.cancel();
         if (settings.stopOnChatChange && player) {
             await player.stop({ fade: false });
         }
@@ -528,7 +536,7 @@ async function init() {
         getPromptPreview,
         getToolCallingSupport: () => getToolCallingSupport(getContext()),
         getSeparateDjStatus: () => separateDjStatus,
-        triggerSeparateDj: () => separateDj.run({ force: true }),
+        triggerSeparateDj: () => separateDj.run(),
         player,
     });
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { LOOP_MODES, TRIGGER_MODES, mergeSettings } from '../src/constants.js';
 import { buildCommandFromToolArgs } from '../src/parser.js';
 import { buildExtensionPrompt, buildPromptPreview, buildSeparateResponsePrompt } from '../src/prompt-builder.js';
-import { TOOL_NAME, formatToolCallMessage, handleMusicToolCall, syncFunctionToolRegistration } from '../src/tool-handler.js';
+import { TOOL_NAME, formatToolCallMessage, getToolCallingSupport, handleMusicToolCall, syncFunctionToolRegistration } from '../src/tool-handler.js';
 import { createSeparateDjRunner } from '../src/separate-dj.js';
 
 const TRACKS = [
@@ -172,4 +172,66 @@ test('createSeparateDjRunner plays resolved command, ignores NONE, and drops sta
     assert.equal(slowRes.skipped, true);
     assert.equal(raceExecuted.length, 1);
     assert.equal(raceExecuted[0].command.action, 'stop');
+});
+
+test('separateDj cancel() discards in-flight reply and disabled extension blocks run()', async () => {
+    let finishReply;
+    const executed = [];
+    const runner = createSeparateDjRunner({
+        getContext: () => ({
+            chat: [{ name: 'Bard', is_user: false, mes: 'In chat A.' }],
+            generateRaw: () => new Promise((resolve) => {
+                finishReply = () => resolve('[music play="fantasy/tavern.wav"]');
+            }),
+        }),
+        getSettings: () => mergeSettings({ triggerMode: TRIGGER_MODES.SEPARATE }),
+        getTracks: () => TRACKS,
+        getPlaybackState: () => null,
+        executeEntries: async (entries) => executed.push(...entries),
+    });
+
+    const pending = runner.run({ messageId: 1 });
+    assert.equal(runner.isBusy(), true);
+    runner.cancel();
+    assert.equal(runner.isBusy(), false);
+    finishReply();
+    const res = await pending;
+    assert.equal(res.skipped, true);
+    assert.equal(executed.length, 0);
+
+    // Disabled extension blocks run()
+    const disabledRunner = createSeparateDjRunner({
+        getContext: () => ({ chat: [], generateRaw: async () => '[music play="fantasy/tavern.wav"]' }),
+        getSettings: () => mergeSettings({ enabled: false }),
+        getTracks: () => TRACKS,
+        getPlaybackState: () => null,
+        executeEntries: async (entries) => executed.push(...entries),
+    });
+    const disabledRes = await disabledRunner.run();
+    assert.equal(disabledRes.ok, false);
+    assert.equal(disabledRes.skipped, true);
+    assert.equal(executed.length, 0);
+});
+
+test('getToolCallingSupport distinguishes active, disabled checkbox, and unsupported API', () => {
+    assert.deepEqual(
+        getToolCallingSupport({ isToolCallingSupported: () => true }),
+        { supported: true, active: true },
+    );
+    assert.deepEqual(
+        getToolCallingSupport({
+            isToolCallingSupported: () => false,
+            mainApi: 'openai',
+            chatCompletionSettings: { function_calling: false },
+        }),
+        { supported: true, active: false },
+    );
+    assert.deepEqual(
+        getToolCallingSupport({
+            isToolCallingSupported: () => false,
+            mainApi: 'kobold',
+            chatCompletionSettings: { function_calling: false },
+        }),
+        { supported: false, active: false },
+    );
 });

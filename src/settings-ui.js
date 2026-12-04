@@ -733,7 +733,7 @@ export function mountSettingsUI(controller) {
                 noteEl.textContent = 'Native function calling (LocalMusicControl) is active on the current API.';
             } else if (support.supported) {
                 noteEl.classList.add('is-warn');
-                noteEl.textContent = 'Current API supports tool calling, but Function Calling is turned off in SillyTavern settings.';
+                noteEl.textContent = 'Function Calling is turned off in SillyTavern\'s Chat Completion settings — enable it to use this mode.';
             } else {
                 noteEl.classList.add('is-warn');
                 noteEl.textContent = 'Current API does not support native tool calling. Switch API/model or use Inline / Separate mode.';

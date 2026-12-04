@@ -462,16 +462,23 @@ function normalizeFolderKey(name) {
         .trim();
 }
 
+const libraryFoldersCache = new WeakMap();
+
 /**
  * List distinct folder paths present in the track library along with the
  * effective track counts that resolving each folder would queue (including subfolders).
+ * Computed in a single O(tracks * depth) pass and cached per tracks array reference.
  *
  * @param {Array<{ relativePath: string, folderName?: string }>} tracks
  * @returns {Array<{ path: string, trackCount: number }>}
  */
 export function listLibraryFolders(tracks) {
     if (!Array.isArray(tracks) || tracks.length === 0) return [];
+    const cached = libraryFoldersCache.get(tracks);
+    if (cached) return cached;
+
     const keys = new Set();
+    const counts = new Map();
 
     for (const track of tracks) {
         const dir = getTrackDir(track);
@@ -480,20 +487,26 @@ export function listLibraryFolders(tracks) {
         } else if (track.folderName) {
             keys.add(track.folderName);
         }
+
+        const contributes = new Set();
+        const parts = dir ? dir.toLowerCase().split('/') : [];
+        for (let i = 1; i <= parts.length; i++) {
+            contributes.add(parts.slice(0, i).join('/'));
+        }
+        if (track.folderName) {
+            contributes.add(String(track.folderName).toLowerCase());
+        }
+        for (const key of contributes) {
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
     }
 
-    return Array.from(keys)
-        .map((dirPath) => {
-            const lower = dirPath.toLowerCase();
-            const trackCount = tracks.filter((t) => {
-                const d = getTrackDir(t).toLowerCase();
-                return d === lower
-                    || d.startsWith(`${lower}/`)
-                    || String(t.folderName || '').toLowerCase() === lower;
-            }).length;
-            return { path: dirPath, trackCount };
-        })
+    const result = Array.from(keys)
+        .map(dirPath => ({ path: dirPath, trackCount: counts.get(dirPath.toLowerCase()) || 0 }))
         .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
+
+    libraryFoldersCache.set(tracks, result);
+    return result;
 }
 
 function normalizeFolderQuery(query) {

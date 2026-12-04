@@ -170,13 +170,15 @@ export function syncFunctionToolRegistration(controller) {
  */
 export function getToolCallingSupport(ctx) {
     try {
-        const supported = typeof ctx?.isToolCallingSupported === 'function'
-            ? Boolean(ctx.isToolCallingSupported())
-            : false;
-        const active = typeof ctx?.canPerformToolCalls === 'function'
-            ? Boolean(ctx.canPerformToolCalls())
-            : supported;
-        return { supported, active };
+        const active = typeof ctx?.isToolCallingSupported === 'function'
+            && Boolean(ctx.isToolCallingSupported());
+        if (active) return { supported: true, active: true };
+
+        // isToolCallingSupported() already folds in the Function Calling checkbox,
+        // so inspect it separately to distinguish "disabled" from "unsupported".
+        const isChatCompletion = ctx?.mainApi === 'openai';
+        const functionCallingOn = Boolean(ctx?.chatCompletionSettings?.function_calling);
+        return { supported: isChatCompletion && !functionCallingOn, active: false };
     } catch {
         return { supported: false, active: false };
     }
