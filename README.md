@@ -17,7 +17,7 @@ A SillyTavern extension + companion server plugin that lets an AI play local mus
 
 ## Installation
 
-Requires **SillyTavern 1.19.0 or later**.
+Requires **SillyTavern 1.19.0 or later** (tested with 1.19.0 and 1.20.1).
 
 Because web browsers cannot directly read arbitrary music folders from your computer, this extension has two parts: the **UI extension** (installed inside SillyTavern) and a small **server plugin** (which scans and streams your local audio folders).
 
@@ -41,6 +41,7 @@ Copy that `server-plugin` folder into `SillyTavern/plugins/` and rename it to `l
 SillyTavern/
 └── plugins/
     └── local-music/
+        ├── folder-picker.mjs
         ├── index.mjs
         ├── package.json
         └── scanner.mjs
